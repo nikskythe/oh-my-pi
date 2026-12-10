@@ -9,6 +9,7 @@ import type { AgentEvent, AgentMessage, AgentToolResult, ThinkingLevel } from "@
 import type { CompactionResult } from "@oh-my-pi/pi-agent-core/compaction";
 import type { ImageContent, Model } from "@oh-my-pi/pi-ai";
 import { isRecord, ptree, readJsonl, toError } from "@oh-my-pi/pi-utils";
+import type { CleanseUpdateEvent } from "./wire/rpc-wire.generated";
 import type { LogoutAccount } from "../view-model/overlays/logout-account-selector";
 import type { ConfiguredThinkingLevel } from "../../utils/render-utils";
 import type { TodoPhase } from "../../tools/details/todo";
@@ -358,6 +359,7 @@ export class RpcClient {
 	#availableCommandsUpdateListeners = new Set<RpcAvailableCommandsUpdateListener>();
 	#btwDeltaListeners = new Set<(frame: RpcBtwDeltaFrame) => void>();
 	#btwRecordListeners = new Set<(record: RpcBtwHistoryRecord, inject?: string) => void>();
+	#cleanseListeners = new Set<(update: CleanseUpdateEvent) => void>();
 	#promptResultListeners = new Set<RpcPromptResultListener>();
 	#sessionSettledListeners = new Set<RpcSessionSettledListener>();
 	#liveListeners = new Set<RpcLiveListener>();
@@ -689,6 +691,11 @@ export class RpcClient {
 	onBtwRecord(listener: (record: RpcBtwHistoryRecord, inject?: string) => void): () => void {
 		this.#btwRecordListeners.add(listener);
 		return () => this.#btwRecordListeners.delete(listener);
+	}
+
+	onCleanseUpdate(listener: (update: CleanseUpdateEvent) => void): () => void {
+		this.#cleanseListeners.add(listener);
+		return () => this.#cleanseListeners.delete(listener);
 	}
 
 	/** Subscribe to `prompt_result` frames: the terminal outcome of each prompt, correlated by request id. */
@@ -1215,6 +1222,19 @@ export class RpcClient {
 		return this.#getData(response);
 	}
 
+	async getCleanseCheckers(includeTests = false): Promise<{ id: string; label: string; command: string }[]> {
+		const result = await this.#send({ type: "get_cleanse_checkers", includeTests });
+		return this.#getData<{ checkers: { id: string; label: string; command: string }[] }>(result).checkers;
+	}
+
+	async startCleanse(options: Omit<Extract<RpcCommand, { type: "cleanse_start" }>, "id" | "type">): Promise<void> {
+		this.#getData(await this.#send({ type: "cleanse_start", ...options }));
+	}
+
+	async cancelCleanse(): Promise<boolean> {
+		return this.#getData<{ cancelled: boolean }>(await this.#send({ type: "cleanse_cancel" })).cancelled;
+	}
+
 	/**
 	 * Ask a side question (`/btw`), or a follow-up in topic `recordId`. Resolves with the
 	 * running record; the answer streams via {@link onBtwDelta} and {@link onBtwRecord}.
@@ -1717,6 +1737,11 @@ export class RpcClient {
 
 		if (isRpcBtwRecordFrame(data)) {
 			for (const listener of this.#btwRecordListeners) listener(data.record, data.inject);
+			return;
+		}
+
+		if (isRecord(data) && data.type === "cleanse_update" && typeof data.status === "string") {
+			for (const listener of this.#cleanseListeners) listener(data as unknown as CleanseUpdateEvent);
 			return;
 		}
 

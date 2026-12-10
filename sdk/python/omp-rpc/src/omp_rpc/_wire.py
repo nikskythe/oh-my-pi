@@ -1405,6 +1405,8 @@ class ReadyEvent:
     max_reassembled_frame_bytes: int | None = None
     supports_bash_exclude_from_context: bool | None = None
     """`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands."""
+    supports_cleanse: bool | None = None
+    """The server accepts Cleanse commands and emits `cleanse_update`."""
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -1813,6 +1815,20 @@ class AskAnswer:
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
+class CleanseChecker:
+    id: str
+    label: str
+    command: str
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
+class CleanseUpdateEvent:
+    type: Literal["cleanse_update"] = "cleanse_update"
+    status: Literal["running", "clean", "unresolved", "unsupported", "cancelled", "failed"]
+    line: str | None = None
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
 class HostToolDefinition:
     name: str
     description: str
@@ -1886,7 +1902,7 @@ RpcAgentEvent: TypeAlias = AgentStartEvent | AgentEndEvent | TurnStartEvent | Tu
 """A session event, discriminated by `type`; `set_event_filter` selects which are sent."""
 
 
-RpcNotification: TypeAlias = ReadyEvent | PromptResultEvent | SessionSettledEvent | ExtensionError | ExtensionUiRequest | AvailableCommandsUpdateEvent | SubagentLifecycleEvent | SubagentProgressEvent | SubagentEvent | LivePhaseEvent | LiveLevelsEvent | LiveTranscriptEvent | LiveEndEvent | DictationStateEvent | DictationTranscriptEvent | DictationEndEvent | BtwDeltaEvent | BtwRecordEvent | CommandOutputEvent | SessionInfoUpdateEvent | ConfigUpdateEvent | RpcFrameErrorEvent | RpcAgentEvent | UnknownNotification
+RpcNotification: TypeAlias = ReadyEvent | PromptResultEvent | SessionSettledEvent | ExtensionError | ExtensionUiRequest | AvailableCommandsUpdateEvent | SubagentLifecycleEvent | SubagentProgressEvent | SubagentEvent | LivePhaseEvent | LiveLevelsEvent | LiveTranscriptEvent | LiveEndEvent | DictationStateEvent | DictationTranscriptEvent | DictationEndEvent | BtwDeltaEvent | BtwRecordEvent | CommandOutputEvent | CleanseUpdateEvent | SessionInfoUpdateEvent | ConfigUpdateEvent | RpcFrameErrorEvent | RpcAgentEvent | UnknownNotification
 """Unsolicited outbound frame (everything except responses and host tool/URI requests), discriminated by `type`."""
 
 
@@ -3004,6 +3020,7 @@ def parse_ready_event(value: object, path: str = "ReadyEvent") -> ReadyEvent:
         max_frame_bytes=optional(payload, "maxFrameBytes", decode_int, path),
         max_reassembled_frame_bytes=optional(payload, "maxReassembledFrameBytes", decode_int, path),
         supports_bash_exclude_from_context=optional(payload, "supportsBashExcludeFromContext", decode_bool, path),
+        supports_cleanse=optional(payload, "supportsCleanse", decode_bool, path),
     )
 
 
@@ -3452,6 +3469,24 @@ def parse_ask_answer(value: object, path: str = "AskAnswer") -> AskAnswer:
     )
 
 
+def parse_cleanse_checker(value: object, path: str = "CleanseChecker") -> CleanseChecker:
+    payload = expect_object(value, path)
+    return CleanseChecker(
+        id=required(payload, "id", decode_str, path),
+        label=required(payload, "label", decode_str, path),
+        command=required(payload, "command", decode_str, path),
+    )
+
+
+def parse_cleanse_update_event(value: object, path: str = "CleanseUpdateEvent") -> CleanseUpdateEvent:
+    payload = expect_object(value, path)
+    required(payload, "type", cast('Decoder[Literal["cleanse_update"]]', literal(frozenset({"cleanse_update"}))), path)
+    return CleanseUpdateEvent(
+        status=required(payload, "status", cast('Decoder[Literal["running", "clean", "unresolved", "unsupported", "cancelled", "failed"]]', literal(frozenset({"running", "clean", "unresolved", "unsupported", "cancelled", "failed"}))), path),
+        line=optional(payload, "line", decode_str, path),
+    )
+
+
 def parse_host_tool_definition(value: object, path: str = "HostToolDefinition") -> HostToolDefinition:
     payload = expect_object(value, path)
     return HostToolDefinition(
@@ -3602,6 +3637,7 @@ _RPC_NOTIFICATION_CASES: Final[dict[str, Decoder[RpcNotification]]] = {
         "btw_delta": parse_btw_delta_event,
         "btw_record": parse_btw_record_event,
         "command_output": parse_command_output_event,
+        "cleanse_update": parse_cleanse_update_event,
         "session_info_update": parse_session_info_update_event,
         "config_update": parse_config_update_event,
         "rpc_frame_error": parse_rpc_frame_error_event,
@@ -4112,6 +4148,33 @@ class WireClient:
         params["accepted"] = accepted
         self._command("predict_word_feedback", params)
 
+    def get_cleanse_checkers(self, include_tests: bool | None = None) -> tuple[CleanseChecker, ...]:
+        """Discover configured project checkers without running them."""
+        params: dict[str, object] = {}
+        if include_tests is not None:
+            params["includeTests"] = include_tests
+        return required(expect_object(self._command("get_cleanse_checkers", params), "get_cleanse_checkers"), "checkers", array(parse_cleanse_checker), "get_cleanse_checkers")
+
+    def cleanse_start(self, *, checker: str | None = None, request: str | None = None, include_tests: bool | None = None, max_agents: int | None = None, model: str | None = None) -> None:
+        """Start Cleanse. Pass a checker id or a custom request, or omit both for all configured checkers. Progress and the verdict stream as `cleanse_update` notifications."""
+        params: dict[str, object] = {}
+        if checker is not None:
+            params["checker"] = checker
+        if request is not None:
+            params["request"] = request
+        if include_tests is not None:
+            params["includeTests"] = include_tests
+        if max_agents is not None:
+            params["maxAgents"] = max_agents
+        if model is not None:
+            params["model"] = model
+        self._command("cleanse_start", params)
+
+    def cleanse_cancel(self) -> bool:
+        """Request cancellation of the active Cleanse run."""
+        params: dict[str, object] = {}
+        return required(expect_object(self._command("cleanse_cancel", params), "cleanse_cancel"), "cancelled", decode_bool, "cleanse_cancel")
+
     def btw(self, question: str, *, record_id: str | None = None, inject: bool | None = None) -> BtwHistoryRecord:
         """Ask a side question, or a follow-up in topic `recordId`; returns the record once it is running."""
         params: dict[str, object] = {}
@@ -4209,6 +4272,10 @@ class WireClient:
     def on_command_output(self, listener: Callable[[CommandOutputEvent], None]) -> Callable[[], None]:
         """Subscribe to `command_output`: Output of a builtin slash command."""
         return self._listen("command_output", listener)
+
+    def on_cleanse_update(self, listener: Callable[[CleanseUpdateEvent], None]) -> Callable[[], None]:
+        """Subscribe to `cleanse_update` frames."""
+        return self._listen("cleanse_update", listener)
 
     def on_session_info_update(self, listener: Callable[[SessionInfoUpdateEvent], None]) -> Callable[[], None]:
         """Subscribe to `session_info_update`: A builtin slash command changed the session title."""
@@ -4422,6 +4489,8 @@ __all__ = [
     "CacheWarmingStartEvent",
     "CancelUiRequest",
     "CancellationResult",
+    "CleanseChecker",
+    "CleanseUpdateEvent",
     "ClearContextResult",
     "CommandOutputEvent",
     "CompactionResult",
@@ -4629,6 +4698,8 @@ __all__ = [
     "parse_cache_warming_start_event",
     "parse_cancel_ui_request",
     "parse_cancellation_result",
+    "parse_cleanse_checker",
+    "parse_cleanse_update_event",
     "parse_clear_context_result",
     "parse_command_output_event",
     "parse_compaction_result",

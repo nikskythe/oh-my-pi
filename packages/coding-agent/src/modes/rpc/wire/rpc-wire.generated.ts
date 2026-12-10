@@ -1189,6 +1189,8 @@ export interface ReadyEvent {
 	maxReassembledFrameBytes?: number;
 	/** `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands. */
 	supportsBashExcludeFromContext?: boolean;
+	/** The server accepts Cleanse commands and emits `cleanse_update`. */
+	supportsCleanse?: boolean;
 }
 
 export type PromptStatus = "completed" | "aborted" | "error";
@@ -1575,6 +1577,18 @@ export interface DataUiResponse {
 /** Host reply to an extension UI request; variants share `type` and differ by their payload key. */
 export type ExtensionUiResponse = ValueUiResponse | ConfirmUiResponse | CancelUiResponse | AnswersUiResponse | DataUiResponse;
 
+export interface CleanseChecker {
+	id: string;
+	label: string;
+	command: string;
+}
+
+export interface CleanseUpdateEvent {
+	type: "cleanse_update";
+	status: "running" | "clean" | "unresolved" | "unsupported" | "cancelled" | "failed";
+	line?: string;
+}
+
 export interface HostToolCallRequest {
 	type: "host_tool_call";
 	id: string;
@@ -1685,7 +1699,7 @@ export interface HostUriSchemeDefinition {
 }
 
 /** Unsolicited outbound frame (everything except responses and host tool/URI requests), discriminated by `type`. */
-export type RpcNotification = ReadyEvent | PromptResultEvent | SessionSettledEvent | ExtensionError | ExtensionUiRequest | AvailableCommandsUpdateEvent | SubagentLifecycleEvent | SubagentProgressEvent | SubagentEvent | LivePhaseEvent | LiveLevelsEvent | LiveTranscriptEvent | LiveEndEvent | DictationStateEvent | DictationTranscriptEvent | DictationEndEvent | BtwDeltaEvent | BtwRecordEvent | CommandOutputEvent | SessionInfoUpdateEvent | ConfigUpdateEvent | RpcFrameErrorEvent | RpcAgentEvent;
+export type RpcNotification = ReadyEvent | PromptResultEvent | SessionSettledEvent | ExtensionError | ExtensionUiRequest | AvailableCommandsUpdateEvent | SubagentLifecycleEvent | SubagentProgressEvent | SubagentEvent | LivePhaseEvent | LiveLevelsEvent | LiveTranscriptEvent | LiveEndEvent | DictationStateEvent | DictationTranscriptEvent | DictationEndEvent | BtwDeltaEvent | BtwRecordEvent | CommandOutputEvent | CleanseUpdateEvent | SessionInfoUpdateEvent | ConfigUpdateEvent | RpcFrameErrorEvent | RpcAgentEvent;
 
 /** Any frame the server writes to stdout (after reassembling `rpc_chunk` sequences), discriminated by `type`. */
 export type RpcServerFrame = RpcResponse | RpcHostRequest | RpcNotification;
@@ -2069,6 +2083,26 @@ export interface PredictWordFeedbackParams {
 	accepted: boolean;
 }
 
+export interface GetCleanseCheckersParams {
+	includeTests?: boolean;
+}
+
+export interface GetCleanseCheckersResult {
+	checkers: CleanseChecker[];
+}
+
+export interface CleanseStartParams {
+	checker?: string;
+	request?: string;
+	includeTests?: boolean;
+	maxAgents?: number;
+	model?: string;
+}
+
+export interface CleanseCancelResult {
+	cancelled: boolean;
+}
+
 export interface BtwParams {
 	question: string;
 	recordId?: string;
@@ -2169,6 +2203,9 @@ export interface RpcWireCommands {
 	logout: { params: LogoutParams; result: LogoutResult };
 	predict_word: { params: PredictWordParams; result: PredictWordResult };
 	predict_word_feedback: { params: PredictWordFeedbackParams; result: undefined };
+	get_cleanse_checkers: { params: GetCleanseCheckersParams; result: GetCleanseCheckersResult };
+	cleanse_start: { params: CleanseStartParams; result: undefined };
+	cleanse_cancel: { params: undefined; result: CleanseCancelResult };
 	btw: { params: BtwParams; result: BtwResult };
 	btw_cancel: { params: BtwCancelParams; result: BtwCancelResult };
 	get_btw_history: { params: undefined; result: GetBtwHistoryResult };

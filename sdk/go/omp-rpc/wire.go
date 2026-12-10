@@ -5077,6 +5077,8 @@ type ReadyEvent struct {
 	MaxReassembledFrameBytes  *int64  `json:"maxReassembledFrameBytes,omitempty"`
 	// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	SupportsBashExcludeFromContext *bool `json:"supportsBashExcludeFromContext,omitempty"`
+	// The server accepts Cleanse commands and emits `cleanse_update`.
+	SupportsCleanse *bool `json:"supportsCleanse,omitempty"`
 }
 
 func (v *ReadyEvent) UnmarshalJSON(data []byte) error {
@@ -5092,6 +5094,7 @@ func (v *ReadyEvent) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("maxFrameBytes", &out.MaxFrameBytes)
 	d.optional("maxReassembledFrameBytes", &out.MaxReassembledFrameBytes)
 	d.optional("supportsBashExcludeFromContext", &out.SupportsBashExcludeFromContext)
+	d.optional("supportsCleanse", &out.SupportsCleanse)
 	if d.err != nil {
 		return d.err
 	}
@@ -6713,6 +6716,80 @@ func (v ExtensionUiResponse) MarshalJSON() ([]byte, error) {
 	return encodeVariant("ExtensionUiResponse", v.Value)
 }
 
+type CleanseChecker struct {
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Command string `json:"command"`
+}
+
+func (v *CleanseChecker) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "CleanseChecker", v.decodeFrom)
+}
+
+func (v *CleanseChecker) decodeFrom(raw map[string]json.RawMessage) error {
+	var out CleanseChecker
+	d := fieldDecoder{raw: raw, owner: "CleanseChecker"}
+	d.required("id", &out.ID)
+	d.required("label", &out.Label)
+	d.required("command", &out.Command)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+type CleanseUpdateEvent struct {
+	Status CleanseUpdateEventStatus `json:"status"`
+	Line   *string                  `json:"line,omitempty"`
+}
+
+func (v *CleanseUpdateEvent) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "CleanseUpdateEvent", v.decodeFrom)
+}
+
+func (v *CleanseUpdateEvent) decodeFrom(raw map[string]json.RawMessage) error {
+	var out CleanseUpdateEvent
+	d := fieldDecoder{raw: raw, owner: "CleanseUpdateEvent"}
+	d.constant("type", "cleanse_update")
+	d.required("status", &out.Status)
+	d.optional("line", &out.Line)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+func (v CleanseUpdateEvent) MarshalJSON() ([]byte, error) {
+	type plain CleanseUpdateEvent
+	return encodeObject(plain(v), `"type":"cleanse_update"`, nil)
+}
+
+type CleanseUpdateEventStatus string
+
+const (
+	CleanseUpdateEventStatusRunning     CleanseUpdateEventStatus = "running"
+	CleanseUpdateEventStatusClean       CleanseUpdateEventStatus = "clean"
+	CleanseUpdateEventStatusUnresolved  CleanseUpdateEventStatus = "unresolved"
+	CleanseUpdateEventStatusUnsupported CleanseUpdateEventStatus = "unsupported"
+	CleanseUpdateEventStatusCancelled   CleanseUpdateEventStatus = "cancelled"
+	CleanseUpdateEventStatusFailed      CleanseUpdateEventStatus = "failed"
+)
+
+func (v *CleanseUpdateEventStatus) UnmarshalJSON(data []byte) error {
+	s, err := decodeString(data, "CleanseUpdateEventStatus")
+	if err != nil {
+		return err
+	}
+	switch value := CleanseUpdateEventStatus(s); value {
+	case CleanseUpdateEventStatusRunning, CleanseUpdateEventStatusClean, CleanseUpdateEventStatusUnresolved, CleanseUpdateEventStatusUnsupported, CleanseUpdateEventStatusCancelled, CleanseUpdateEventStatusFailed:
+		*v = value
+		return nil
+	}
+	return unknownValue("CleanseUpdateEventStatus", s)
+}
+
 type HostToolCallRequest struct {
 	ID         string                     `json:"id"`
 	ToolCallID string                     `json:"toolCallId"`
@@ -7217,6 +7294,7 @@ func (DictationEndEvent) isRpcNotification()            {}
 func (BtwDeltaEvent) isRpcNotification()                {}
 func (BtwRecordEvent) isRpcNotification()               {}
 func (CommandOutputEvent) isRpcNotification()           {}
+func (CleanseUpdateEvent) isRpcNotification()           {}
 func (SessionInfoUpdateEvent) isRpcNotification()       {}
 func (ConfigUpdateEvent) isRpcNotification()            {}
 func (RpcFrameErrorEvent) isRpcNotification()           {}
@@ -7307,6 +7385,8 @@ func (v *RpcNotification) UnmarshalJSON(data []byte) error {
 		value, err = decodeVariant[BtwRecordEvent](raw)
 	case "command_output":
 		value, err = decodeVariant[CommandOutputEvent](raw)
+	case "cleanse_update":
+		value, err = decodeVariant[CleanseUpdateEvent](raw)
 	case "session_info_update":
 		value, err = decodeVariant[SessionInfoUpdateEvent](raw)
 	case "config_update":
@@ -7428,6 +7508,7 @@ func (DictationEndEvent) isRpcServerFrame()            {}
 func (BtwDeltaEvent) isRpcServerFrame()                {}
 func (BtwRecordEvent) isRpcServerFrame()               {}
 func (CommandOutputEvent) isRpcServerFrame()           {}
+func (CleanseUpdateEvent) isRpcServerFrame()           {}
 func (SessionInfoUpdateEvent) isRpcServerFrame()       {}
 func (ConfigUpdateEvent) isRpcServerFrame()            {}
 func (RpcFrameErrorEvent) isRpcServerFrame()           {}
@@ -7528,6 +7609,8 @@ func (v *RpcServerFrame) UnmarshalJSON(data []byte) error {
 		value, err = decodeVariant[BtwRecordEvent](raw)
 	case "command_output":
 		value, err = decodeVariant[CommandOutputEvent](raw)
+	case "cleanse_update":
+		value, err = decodeVariant[CleanseUpdateEvent](raw)
 	case "session_info_update":
 		value, err = decodeVariant[SessionInfoUpdateEvent](raw)
 	case "config_update":
@@ -8185,6 +8268,44 @@ func (v *PredictWordResult) decodeFrom(raw map[string]json.RawMessage) error {
 	var out PredictWordResult
 	d := fieldDecoder{raw: raw, owner: "PredictWordResult"}
 	d.nullable("suffix", &out.Suffix)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+type GetCleanseCheckersResult struct {
+	Checkers []CleanseChecker `json:"checkers"`
+}
+
+func (v *GetCleanseCheckersResult) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "GetCleanseCheckersResult", v.decodeFrom)
+}
+
+func (v *GetCleanseCheckersResult) decodeFrom(raw map[string]json.RawMessage) error {
+	var out GetCleanseCheckersResult
+	d := fieldDecoder{raw: raw, owner: "GetCleanseCheckersResult"}
+	d.required("checkers", &out.Checkers)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+type CleanseCancelResult struct {
+	Cancelled bool `json:"cancelled"`
+}
+
+func (v *CleanseCancelResult) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "CleanseCancelResult", v.decodeFrom)
+}
+
+func (v *CleanseCancelResult) decodeFrom(raw map[string]json.RawMessage) error {
+	var out CleanseCancelResult
+	d := fieldDecoder{raw: raw, owner: "CleanseCancelResult"}
+	d.required("cancelled", &out.Cancelled)
 	if d.err != nil {
 		return d.err
 	}
@@ -9040,6 +9161,39 @@ type PredictWordFeedbackCommand struct {
 // PredictWordFeedback sends "predict_word_feedback": Report a shown suggestion as accepted or typed past.
 func (c Commands) PredictWordFeedback(ctx context.Context, p PredictWordFeedbackCommand) error {
 	return c.call(ctx, "predict_word_feedback", p, 0, nil)
+}
+
+// GetCleanseCheckersCommand holds the parameters of "get_cleanse_checkers".
+type GetCleanseCheckersCommand struct {
+	IncludeTests *bool `json:"includeTests,omitempty"`
+}
+
+// GetCleanseCheckers sends "get_cleanse_checkers": Discover configured project checkers without running them.
+func (c Commands) GetCleanseCheckers(ctx context.Context, p GetCleanseCheckersCommand) ([]CleanseChecker, error) {
+	var out GetCleanseCheckersResult
+	err := c.call(ctx, "get_cleanse_checkers", p, 0, &out)
+	return out.Checkers, err
+}
+
+// CleanseStartCommand holds the parameters of "cleanse_start".
+type CleanseStartCommand struct {
+	Checker      *string `json:"checker,omitempty"`
+	Request      *string `json:"request,omitempty"`
+	IncludeTests *bool   `json:"includeTests,omitempty"`
+	MaxAgents    *int64  `json:"maxAgents,omitempty"`
+	Model        *string `json:"model,omitempty"`
+}
+
+// CleanseStart sends "cleanse_start": Start Cleanse. Pass a checker id or a custom request, or omit both for all configured checkers. Progress and the verdict stream as `cleanse_update` notifications.
+func (c Commands) CleanseStart(ctx context.Context, p CleanseStartCommand) error {
+	return c.call(ctx, "cleanse_start", p, 0, nil)
+}
+
+// CleanseCancel sends "cleanse_cancel": Request cancellation of the active Cleanse run.
+func (c Commands) CleanseCancel(ctx context.Context) (bool, error) {
+	var out CleanseCancelResult
+	err := c.call(ctx, "cleanse_cancel", nil, 0, &out)
+	return out.Cancelled, err
 }
 
 // BtwCommand holds the parameters of "btw".

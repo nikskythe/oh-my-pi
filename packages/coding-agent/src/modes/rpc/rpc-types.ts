@@ -189,6 +189,9 @@ export type RpcCommand =
 			accepted: boolean;
 	  }
 
+	| { id?: string; type: "get_cleanse_checkers"; includeTests?: boolean }
+	| { id?: string; type: "cleanse_start"; request?: string; checker?: string; includeTests?: boolean; maxAgents?: number; model?: string }
+	| { id?: string; type: "cleanse_cancel" }
 	// Side questions (/btw); answers stream as `btw_delta` / `btw_record` frames
 	| { id?: string; type: "btw"; question: string; recordId?: string; inject?: boolean }
 	| { id?: string; type: "btw_cancel"; recordId?: string }
@@ -417,6 +420,7 @@ export interface RpcReadyFrame {
 	maxReassembledFrameBytes: number;
 	/** `bash` accepts `excludeFromContext`; older runtimes omit this capability. Require exactly `true`. */
 	supportsBashExcludeFromContext?: boolean;
+	supportsCleanse?: boolean;
 }
 
 export interface RpcChunkFrame {
@@ -716,6 +720,9 @@ export type RpcResponse =
 	// Side questions (/btw)
 	| { id?: string; type: "response"; command: "btw"; success: true; data: { record: RpcBtwHistoryRecord } }
 	| { id?: string; type: "response"; command: "btw_cancel"; success: true; data: { cancelled: boolean } }
+	| { id?: string; type: "response"; command: "get_cleanse_checkers"; success: true; data: { checkers: { id: string; label: string; command: string }[] } }
+	| { id?: string; type: "response"; command: "cleanse_start"; success: true }
+	| { id?: string; type: "response"; command: "cleanse_cancel"; success: true; data: { cancelled: boolean } }
 	| {
 			id?: string;
 			type: "response";

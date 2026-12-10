@@ -4345,6 +4345,9 @@ pub struct ReadyEvent {
 	/// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	#[serde(rename = "supportsBashExcludeFromContext", default, skip_serializing_if = "Option::is_none")]
 	pub supports_bash_exclude_from_context: Option<bool>,
+	/// The server accepts Cleanse commands and emits `cleanse_update`.
+	#[serde(rename = "supportsCleanse", default, skip_serializing_if = "Option::is_none")]
+	pub supports_cleanse: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -5042,6 +5045,20 @@ impl<'de> Deserialize<'de> for ExtensionUiResponse {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CleanseChecker {
+	pub id: String,
+	pub label: String,
+	pub command: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CleanseUpdateEvent {
+	pub status: CleanseUpdateEventStatus,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub line: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HostToolCallRequest {
 	pub id: String,
 	#[serde(rename = "toolCallId")]
@@ -5335,6 +5352,7 @@ pub enum RpcNotification {
 	BtwRecord(BtwRecordEvent),
 	/// Output of a builtin slash command.
 	CommandOutput(CommandOutputEvent),
+	CleanseUpdate(CleanseUpdateEvent),
 	/// A builtin slash command changed the session title.
 	SessionInfoUpdate(SessionInfoUpdateEvent),
 	/// A builtin slash command changed the model configuration.
@@ -5370,6 +5388,7 @@ impl RpcNotification {
 			Some("btw_delta") => |value| serde_json::from_value(value).map(Self::BtwDelta),
 			Some("btw_record") => |value| serde_json::from_value(value).map(Self::BtwRecord),
 			Some("command_output") => |value| serde_json::from_value(value).map(Self::CommandOutput),
+			Some("cleanse_update") => |value| serde_json::from_value(value).map(Self::CleanseUpdate),
 			Some("session_info_update") => |value| serde_json::from_value(value).map(Self::SessionInfoUpdate),
 			Some("config_update") => |value| serde_json::from_value(value).map(Self::ConfigUpdate),
 			Some("rpc_frame_error") => |value| serde_json::from_value(value).map(Self::RpcFrameError),
@@ -5402,6 +5421,7 @@ impl Serialize for RpcNotification {
 			Self::BtwDelta(member) => serialize_tagged(member, &[("type", "btw_delta")], serializer),
 			Self::BtwRecord(member) => serialize_tagged(member, &[("type", "btw_record")], serializer),
 			Self::CommandOutput(member) => serialize_tagged(member, &[("type", "command_output")], serializer),
+			Self::CleanseUpdate(member) => serialize_tagged(member, &[("type", "cleanse_update")], serializer),
 			Self::SessionInfoUpdate(member) => serialize_tagged(member, &[("type", "session_info_update")], serializer),
 			Self::ConfigUpdate(member) => serialize_tagged(member, &[("type", "config_update")], serializer),
 			Self::RpcFrameError(member) => serialize_tagged(member, &[("type", "rpc_frame_error")], serializer),
@@ -5436,7 +5456,7 @@ impl RpcServerFrame {
 		let decode: fn(Value) -> Result<Self, serde_json::Error> = match value.get("type").and_then(Value::as_str) {
 			Some("response") => |value| serde_json::from_value(value).map(Self::Response),
 			Some("host_tool_call" | "host_tool_cancel" | "host_uri_request" | "host_uri_cancel") => |value| serde_json::from_value(value).map(Self::RpcHostRequest),
-			Some("ready" | "prompt_result" | "session_settled" | "extension_error" | "extension_ui_request" | "available_commands_update" | "subagent_lifecycle" | "subagent_progress" | "subagent_event" | "live_phase" | "live_levels" | "live_transcript" | "live_end" | "dictation_state" | "dictation_transcript" | "dictation_end" | "btw_delta" | "btw_record" | "command_output" | "session_info_update" | "config_update" | "rpc_frame_error" | "agent_start" | "agent_end" | "turn_start" | "turn_end" | "message_start" | "message_update" | "message_end" | "tool_execution_start" | "tool_execution_update" | "tool_stream_update" | "tool_execution_end" | "auto_compaction_start" | "auto_compaction_end" | "manual_compaction_start" | "manual_compaction_end" | "auto_retry_start" | "auto_retry_end" | "cache_warming_start" | "cache_warming_end" | "retry_fallback_applied" | "retry_fallback_succeeded" | "model_changed" | "config_warnings_changed" | "advisor_cost_changed" | "advisor_yielded" | "advisor_catchup_start" | "advisor_catchup_end" | "ttsr_triggered" | "todo_reminder" | "todo_auto_clear" | "irc_message" | "notice" | "thinking_level_changed" | "goal_updated" | "queue_update") => |value| serde_json::from_value(value).map(Self::RpcNotification),
+			Some("ready" | "prompt_result" | "session_settled" | "extension_error" | "extension_ui_request" | "available_commands_update" | "subagent_lifecycle" | "subagent_progress" | "subagent_event" | "live_phase" | "live_levels" | "live_transcript" | "live_end" | "dictation_state" | "dictation_transcript" | "dictation_end" | "btw_delta" | "btw_record" | "command_output" | "cleanse_update" | "session_info_update" | "config_update" | "rpc_frame_error" | "agent_start" | "agent_end" | "turn_start" | "turn_end" | "message_start" | "message_update" | "message_end" | "tool_execution_start" | "tool_execution_update" | "tool_stream_update" | "tool_execution_end" | "auto_compaction_start" | "auto_compaction_end" | "manual_compaction_start" | "manual_compaction_end" | "auto_retry_start" | "auto_retry_end" | "cache_warming_start" | "cache_warming_end" | "retry_fallback_applied" | "retry_fallback_succeeded" | "model_changed" | "config_warnings_changed" | "advisor_cost_changed" | "advisor_yielded" | "advisor_catchup_start" | "advisor_catchup_end" | "ttsr_triggered" | "todo_reminder" | "todo_auto_clear" | "irc_message" | "notice" | "thinking_level_changed" | "goal_updated" | "queue_update") => |value| serde_json::from_value(value).map(Self::RpcNotification),
 			_ => |value| Ok(Self::Unknown(value)),
 		};
 		decode(value)
@@ -5990,6 +6010,36 @@ pub struct PredictWordFeedbackParams {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GetCleanseCheckersParams {
+	#[serde(rename = "includeTests", default, skip_serializing_if = "Option::is_none")]
+	pub include_tests: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GetCleanseCheckersResult {
+	pub checkers: Vec<CleanseChecker>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CleanseStartParams {
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub checker: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub request: Option<String>,
+	#[serde(rename = "includeTests", default, skip_serializing_if = "Option::is_none")]
+	pub include_tests: Option<bool>,
+	#[serde(rename = "maxAgents", default, skip_serializing_if = "Option::is_none")]
+	pub max_agents: Option<i64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub model: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CleanseCancelResult {
+	pub cancelled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BtwParams {
 	pub question: String,
 	#[serde(rename = "recordId", default, skip_serializing_if = "Option::is_none")]
@@ -6340,6 +6390,36 @@ impl<'de> Deserialize<'de> for LitTrue {
 			Ok(Self)
 		} else {
 			Err(D::Error::custom(format!("expected true, got {value}")))
+		}
+	}
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CleanseUpdateEventStatus {
+	#[serde(rename = "running")]
+	Running,
+	#[serde(rename = "clean")]
+	Clean,
+	#[serde(rename = "unresolved")]
+	Unresolved,
+	#[serde(rename = "unsupported")]
+	Unsupported,
+	#[serde(rename = "cancelled")]
+	Cancelled,
+	#[serde(rename = "failed")]
+	Failed,
+}
+
+impl CleanseUpdateEventStatus {
+	/// Wire value.
+	pub fn as_str(self) -> &'static str {
+		match self {
+			Self::Running => "running",
+			Self::Clean => "clean",
+			Self::Unresolved => "unresolved",
+			Self::Unsupported => "unsupported",
+			Self::Cancelled => "cancelled",
+			Self::Failed => "failed",
 		}
 	}
 }
@@ -7752,6 +7832,63 @@ impl Command for PredictWordFeedbackCommand {
 	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
 		let _ = data;
 		Ok(())
+	}
+}
+
+/// Discover configured project checkers without running them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct GetCleanseCheckersCommand {
+	#[serde(rename = "includeTests", default, skip_serializing_if = "Option::is_none")]
+	pub include_tests: Option<bool>,
+}
+
+impl Command for GetCleanseCheckersCommand {
+	const NAME: &'static str = "get_cleanse_checkers";
+	const TIMEOUT_MS: Option<u64> = None;
+	type Output = Vec<CleanseChecker>;
+
+	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
+		serde_json::from_value::<GetCleanseCheckersResult>(data.unwrap_or_else(|| Value::Object(Map::new()))).map(|result| result.checkers)
+	}
+}
+
+/// Start Cleanse. Pass a checker id or a custom request, or omit both for all configured checkers. Progress and the verdict stream as `cleanse_update` notifications.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct CleanseStartCommand {
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub checker: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub request: Option<String>,
+	#[serde(rename = "includeTests", default, skip_serializing_if = "Option::is_none")]
+	pub include_tests: Option<bool>,
+	#[serde(rename = "maxAgents", default, skip_serializing_if = "Option::is_none")]
+	pub max_agents: Option<i64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub model: Option<String>,
+}
+
+impl Command for CleanseStartCommand {
+	const NAME: &'static str = "cleanse_start";
+	const TIMEOUT_MS: Option<u64> = None;
+	type Output = ();
+
+	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
+		let _ = data;
+		Ok(())
+	}
+}
+
+/// Request cancellation of the active Cleanse run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct CleanseCancelCommand {}
+
+impl Command for CleanseCancelCommand {
+	const NAME: &'static str = "cleanse_cancel";
+	const TIMEOUT_MS: Option<u64> = None;
+	type Output = bool;
+
+	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
+		serde_json::from_value::<CleanseCancelResult>(data.unwrap_or_else(|| Value::Object(Map::new()))).map(|result| result.cancelled)
 	}
 }
 

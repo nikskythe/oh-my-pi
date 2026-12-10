@@ -837,6 +837,39 @@
 				"clientOmit": []
 			},
 			{
+				"name": "get_cleanse_checkers",
+				"doc": "Discover configured project checkers without running them.",
+				"params": "GetCleanseCheckersParams",
+				"result": "GetCleanseCheckersResult",
+				"nullable": false,
+				"unwrap": "checkers",
+				"timeoutMs": null,
+				"completion": null,
+				"clientOmit": []
+			},
+			{
+				"name": "cleanse_start",
+				"doc": "Start Cleanse. Pass a checker id or a custom request, or omit both for all configured checkers. Progress and the verdict stream as `cleanse_update` notifications.",
+				"params": "CleanseStartParams",
+				"result": null,
+				"nullable": false,
+				"unwrap": null,
+				"timeoutMs": null,
+				"completion": null,
+				"clientOmit": []
+			},
+			{
+				"name": "cleanse_cancel",
+				"doc": "Request cancellation of the active Cleanse run.",
+				"params": null,
+				"result": "CleanseCancelResult",
+				"nullable": false,
+				"unwrap": "cancelled",
+				"timeoutMs": null,
+				"completion": null,
+				"clientOmit": []
+			},
+			{
 				"name": "btw",
 				"doc": "Ask a side question, or a follow-up in topic `recordId`; returns the record once it is running.",
 				"params": "BtwParams",
@@ -4918,6 +4951,10 @@
 				"supportsBashExcludeFromContext": {
 					"type": "boolean",
 					"description": "`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands."
+				},
+				"supportsCleanse": {
+					"type": "boolean",
+					"description": "The server accepts Cleanse commands and emits `cleanse_update`."
 				}
 			},
 			"required": [
@@ -6136,6 +6173,51 @@
 			],
 			"description": "Host reply to an extension UI request; variants share `type` and differ by their payload key."
 		},
+		"CleanseChecker": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"command": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"id",
+				"label",
+				"command"
+			]
+		},
+		"CleanseUpdateEvent": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "cleanse_update"
+				},
+				"status": {
+					"enum": [
+						"running",
+						"clean",
+						"unresolved",
+						"unsupported",
+						"cancelled",
+						"failed"
+					],
+					"type": "string"
+				},
+				"line": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"type",
+				"status"
+			]
+		},
 		"HostToolCallRequest": {
 			"type": "object",
 			"properties": {
@@ -6540,6 +6622,9 @@
 				},
 				{
 					"$ref": "#/$defs/CommandOutputEvent"
+				},
+				{
+					"$ref": "#/$defs/CleanseUpdateEvent"
 				},
 				{
 					"$ref": "#/$defs/SessionInfoUpdateEvent"
@@ -7666,6 +7751,59 @@
 				"cursor",
 				"suggestion",
 				"accepted"
+			]
+		},
+		"GetCleanseCheckersParams": {
+			"type": "object",
+			"properties": {
+				"includeTests": {
+					"type": "boolean"
+				}
+			}
+		},
+		"GetCleanseCheckersResult": {
+			"type": "object",
+			"properties": {
+				"checkers": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/CleanseChecker"
+					}
+				}
+			},
+			"required": [
+				"checkers"
+			]
+		},
+		"CleanseStartParams": {
+			"type": "object",
+			"properties": {
+				"checker": {
+					"type": "string"
+				},
+				"request": {
+					"type": "string"
+				},
+				"includeTests": {
+					"type": "boolean"
+				},
+				"maxAgents": {
+					"type": "integer"
+				},
+				"model": {
+					"type": "string"
+				}
+			}
+		},
+		"CleanseCancelResult": {
+			"type": "object",
+			"properties": {
+				"cancelled": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"cancelled"
 			]
 		},
 		"BtwParams": {

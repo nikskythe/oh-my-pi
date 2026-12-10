@@ -19,7 +19,7 @@ import { OAuthError } from "@oh-my-pi/pi-ai/error";
 import { getOAuthProviders, isLoginListed } from "@oh-my-pi/pi-ai/oauth";
 import { toolWireSchema } from "@oh-my-pi/pi-ai/utils/schema";
 import { routedModelsAreEqual } from "@oh-my-pi/pi-catalog/models";
-import { $env, isRecord, logger, Snowflake, stringifyJsonLine, toError } from "@oh-my-pi/pi-utils";
+import { $env, getProjectDir, isRecord, logger, Snowflake, stringifyJsonLine, toError } from "@oh-my-pi/pi-utils";
 import { clearPluginRootsAndCaches, resolveActiveProjectRegistryPath } from "../../discovery/helpers";
 import {
 	type ExtensionAskDialogQuestion,
@@ -1758,6 +1758,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			maxFrameBytes: MAX_RPC_FRAME_BYTES,
 			maxReassembledFrameBytes: MAX_RPC_REASSEMBLED_BYTES,
 			supportsBashExcludeFromContext: true,
+			supportsCleanse: true,
 		}),
 	);
 	const encodeFrames = (frame: object) => frameEncoder.encodeFrames(frame);
@@ -2381,6 +2382,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 	// down, or a tracked task parks the shutdown drain for up to five minutes
 	// and can persist credentials after the client asked to abort.
 	const builtinCommandAborts = new Set<AbortController>();
+	let cleanseAbort: AbortController | undefined;
 	const abortBuiltinCommands = (reason: string): void => {
 		for (const controller of builtinCommandAborts) controller.abort(reason);
 		builtinCommandAborts.clear();
@@ -3297,6 +3299,70 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			// Side questions (/btw)
 			// =================================================================
 
+			case "get_cleanse_checkers": {
+				if (command.includeTests !== undefined && typeof command.includeTests !== "boolean") {
+					return error(id, command.type, "includeTests must be a boolean.");
+				}
+				const { discoverCleanseDiagnosticSuite } = await import("../../cleanse/checkers");
+				const { checkers } = await discoverCleanseDiagnosticSuite(getProjectDir(), { includeTests: command.includeTests });
+				return success(id, command.type, { checkers: checkers.map(({ id, label, command }) => ({ id, label, command })) });
+			}
+
+			case "cleanse_start": {
+				if (
+					cleanseAbort || session.isRunActive || session.isCompacting || session.hasAdmittedSubmission ||
+					session.queuedMessageCount > 0 || session.isBashRunning
+				) {
+					return error(id, command.type, "Cleanse requires an idle session.");
+				}
+				if (
+					session.restrictToolNames || session.getGoalModeState()?.enabled ||
+					session.getPlanModeState()?.enabled || session.getVibeModeState()?.enabled
+				) {
+					return error(id, command.type, "Cleanse is unavailable in a restricted session or while a mode is active.");
+				}
+				const { request, checker, includeTests, maxAgents, model } = command;
+				if (
+					(request !== undefined && (typeof request !== "string" || !request.trim())) ||
+					(checker !== undefined && (typeof checker !== "string" || !checker.trim())) ||
+					(request !== undefined && checker !== undefined) ||
+					(includeTests !== undefined && typeof includeTests !== "boolean") ||
+					(maxAgents !== undefined && (!Number.isSafeInteger(maxAgents) || maxAgents < 1)) ||
+					(model !== undefined && (typeof model !== "string" || !model.trim()))
+				) {
+					return error(id, command.type, "Invalid cleanse options.");
+				}
+				const controller = new AbortController();
+				cleanseAbort = controller;
+				builtinCommandAborts.add(controller);
+				output({ type: "cleanse_update", status: "running" });
+				shutdownCoordinator.track((async () => {
+					try {
+						const { runRpcCleanse } = await import("./rpc-cleanse");
+						const status = await runRpcCleanse(
+							{ request, checker, includeTests, maxAgents, model },
+							line => output({ type: "cleanse_update", status: "running", line }),
+							controller.signal,
+						);
+						output({ type: "cleanse_update", status });
+					} catch (cause) {
+						output({
+							type: "cleanse_update",
+							status: controller.signal.aborted ? "cancelled" : "failed",
+							line: toError(cause).message.slice(0, 2048),
+						});
+					} finally {
+						builtinCommandAborts.delete(controller);
+						cleanseAbort = undefined;
+					}
+				})());
+				return success(id, command.type);
+			}
+
+			case "cleanse_cancel":
+				cleanseAbort?.abort("Cancelled by RPC client");
+				return success(id, command.type, { cancelled: cleanseAbort !== undefined });
+
 			case "btw": {
 				const record = await btw.ask(command.question, command.recordId, command.inject === true);
 				return success(id, "btw", { record });
@@ -3355,6 +3421,12 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 	};
 
 	const handleCommand = async (command: RpcCommand): Promise<RpcResponse> => {
+		if (
+			cleanseAbort && (Object.hasOwn(SESSION_CHANGE_TYPES, command.type) ||
+				Object.hasOwn(USER_INPUT_TYPES, command.type) || ["bash", "goal", "navigate_tree"].includes(command.type))
+		) {
+			return error(command.id, command.type, "Cancel Cleanse or wait for it to finish.");
+		}
 		if (!Object.hasOwn(SESSION_CHANGE_TYPES, command.type)) return handleCommandImpl(command);
 		return withSessionChange(() => handleCommandImpl(command));
 	};

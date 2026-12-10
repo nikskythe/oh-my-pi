@@ -81,6 +81,7 @@ const notificationDefs = {
 			"BtwDeltaEvent",
 			"BtwRecordEvent",
 			"CommandOutputEvent",
+			"CleanseUpdateEvent",
 			"SessionInfoUpdateEvent",
 			"ConfigUpdateEvent",
 			"RpcFrameErrorEvent",

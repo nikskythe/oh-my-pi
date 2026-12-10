@@ -19,6 +19,7 @@ export const frameDefs = {
 				"boolean",
 				"`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.",
 			),
+			"supportsCleanse?": doc("boolean", "The server accepts Cleanse commands and emits `cleanse_update`."),
 		},
 		"First frame after startup; transport fields are absent on servers without protocol v2.",
 	),
@@ -293,6 +294,13 @@ export const frameDefs = {
 		"ValueUiResponse | ConfirmUiResponse | CancelUiResponse | AnswersUiResponse | DataUiResponse",
 		"Host reply to an extension UI request; variants share `type` and differ by their payload key.",
 	),
+
+	CleanseChecker: { id: "string", label: "string", command: "string" },
+	CleanseUpdateEvent: {
+		type: "'cleanse_update'",
+		status: "'running' | 'clean' | 'unresolved' | 'unsupported' | 'cancelled' | 'failed'",
+		"line?": "string",
+	},
 
 	HostToolCallRequest: {
 		type: "'host_tool_call'",

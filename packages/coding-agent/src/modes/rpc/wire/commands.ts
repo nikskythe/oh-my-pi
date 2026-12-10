@@ -437,6 +437,30 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 		params: { text: "string", cursor: "number.integer", suggestion: "string", accepted: "boolean" },
 	},
 	{
+		name: "get_cleanse_checkers",
+		doc: "Discover configured project checkers without running them.",
+		params: { "includeTests?": "boolean" },
+		result: { checkers: "CleanseChecker[]" },
+		unwrap: "checkers",
+	},
+	{
+		name: "cleanse_start",
+		doc: "Start Cleanse. Pass a checker id or a custom request, or omit both for all configured checkers. Progress and the verdict stream as `cleanse_update` notifications.",
+		params: {
+			"checker?": "string",
+			"request?": "string",
+			"includeTests?": "boolean",
+			"maxAgents?": "number.integer",
+			"model?": "string",
+		},
+	},
+	{
+		name: "cleanse_cancel",
+		doc: "Request cancellation of the active Cleanse run.",
+		result: { cancelled: "boolean" },
+		unwrap: "cancelled",
+	},
+	{
 		name: "btw",
 		doc: "Ask a side question, or a follow-up in topic `recordId`; returns the record once it is running.",
 		params: {
