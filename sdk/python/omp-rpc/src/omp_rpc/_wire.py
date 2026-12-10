@@ -103,6 +103,11 @@ _GOAL_OP_VALUES: Final[frozenset[str]] = frozenset({"get", "create", "resume", "
 _decode_goal_op = cast("Decoder[GoalOp]", literal(_GOAL_OP_VALUES))
 
 
+VibeOp: TypeAlias = Literal["get", "enter", "exit"]
+_VIBE_OP_VALUES: Final[frozenset[str]] = frozenset({"get", "enter", "exit"})
+_decode_vibe_op = cast("Decoder[VibeOp]", literal(_VIBE_OP_VALUES))
+
+
 GoalStatus: TypeAlias = Literal["active", "paused", "budget-limited", "complete", "dropped"]
 _GOAL_STATUS_VALUES: Final[frozenset[str]] = frozenset({"active", "paused", "budget-limited", "complete", "dropped"})
 _decode_goal_status = cast("Decoder[GoalStatus]", literal(_GOAL_STATUS_VALUES))
@@ -566,6 +571,13 @@ class ModelInfo:
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
+class VibeResult:
+    """Vibe mode after the op; `killed` counts worker sessions an `exit` ended."""
+    enabled: bool
+    killed: int | None = None
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
 class TodoItem:
     content: str
     status: TodoStatus
@@ -696,6 +708,8 @@ class SessionState:
     context_usage: ContextUsage | None = None
     goal: GoalModeState | None = None
     """Current goal mode; null when the session has no goal."""
+    vibe: bool = False
+    """Vibe mode is on."""
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -1405,6 +1419,8 @@ class ReadyEvent:
     max_reassembled_frame_bytes: int | None = None
     supports_bash_exclude_from_context: bool | None = None
     """`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands."""
+    supports_vibe: bool | None = None
+    """The server accepts the `vibe` command."""
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -2103,6 +2119,14 @@ def parse_model_info(value: object, path: str = "ModelInfo") -> ModelInfo:
     )
 
 
+def parse_vibe_result(value: object, path: str = "VibeResult") -> VibeResult:
+    payload = expect_object(value, path)
+    return VibeResult(
+        enabled=required(payload, "enabled", decode_bool, path),
+        killed=optional(payload, "killed", decode_int, path),
+    )
+
+
 def parse_todo_item(value: object, path: str = "TodoItem") -> TodoItem:
     payload = expect_object(value, path)
     return TodoItem(
@@ -2233,6 +2257,7 @@ def parse_session_state(value: object, path: str = "SessionState") -> SessionSta
         dump_tools=defaulted(payload, "dumpTools", array(parse_tool_descriptor), path, ()),
         context_usage=optional(payload, "contextUsage", parse_context_usage, path),
         goal=defaulted(payload, "goal", nullable(parse_goal_mode_state), path, None),
+        vibe=defaulted(payload, "vibe", decode_bool, path, False),
     )
 
 
@@ -3004,6 +3029,7 @@ def parse_ready_event(value: object, path: str = "ReadyEvent") -> ReadyEvent:
         max_frame_bytes=optional(payload, "maxFrameBytes", decode_int, path),
         max_reassembled_frame_bytes=optional(payload, "maxReassembledFrameBytes", decode_int, path),
         supports_bash_exclude_from_context=optional(payload, "supportsBashExcludeFromContext", decode_bool, path),
+        supports_vibe=optional(payload, "supportsVibe", decode_bool, path),
     )
 
 
@@ -3756,6 +3782,12 @@ class WireClient:
         if token_budget is not None:
             params["token_budget"] = token_budget
         return parse_goal_result(self._command("goal", params), "goal")
+
+    def vibe(self, op: VibeOp) -> VibeResult:
+        """Read, enter or exit vibe mode with the lifecycle of the interactive `/vibe` toggle; exit kills every worker session."""
+        params: dict[str, object] = {}
+        params["op"] = op
+        return parse_vibe_result(self._command("vibe", params), "vibe")
 
     def set_ask_dialog(self, enabled: bool) -> bool:
         """Opt in to `ask` UI requests; returns the applied setting."""
@@ -4579,6 +4611,8 @@ __all__ = [
     "UsageLimitWrapUp",
     "UserContent",
     "UserMessage",
+    "VibeOp",
+    "VibeResult",
     "WidgetPlacement",
     "parse_abort_and_deliver_queue_result",
     "parse_abort_and_restore_queue_result",
@@ -4762,4 +4796,5 @@ __all__ = [
     "parse_usage_limit_wrap_up",
     "parse_user_content",
     "parse_user_message",
+    "parse_vibe_result",
 ]

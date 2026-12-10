@@ -2065,6 +2065,49 @@ func (v *GoalOp) UnmarshalJSON(data []byte) error {
 	return unknownValue("GoalOp", s)
 }
 
+type VibeOp string
+
+const (
+	VibeOpGet   VibeOp = "get"
+	VibeOpEnter VibeOp = "enter"
+	VibeOpExit  VibeOp = "exit"
+)
+
+func (v *VibeOp) UnmarshalJSON(data []byte) error {
+	s, err := decodeString(data, "VibeOp")
+	if err != nil {
+		return err
+	}
+	switch value := VibeOp(s); value {
+	case VibeOpGet, VibeOpEnter, VibeOpExit:
+		*v = value
+		return nil
+	}
+	return unknownValue("VibeOp", s)
+}
+
+// Vibe mode after the op; `killed` counts worker sessions an `exit` ended.
+type VibeResult struct {
+	Enabled bool   `json:"enabled"`
+	Killed  *int64 `json:"killed,omitempty"`
+}
+
+func (v *VibeResult) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "VibeResult", v.decodeFrom)
+}
+
+func (v *VibeResult) decodeFrom(raw map[string]json.RawMessage) error {
+	var out VibeResult
+	d := fieldDecoder{raw: raw, owner: "VibeResult"}
+	d.required("enabled", &out.Enabled)
+	d.optional("killed", &out.Killed)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
 type GoalStatus string
 
 const (
@@ -2585,6 +2628,8 @@ type SessionState struct {
 	ContextUsage *ContextUsage    `json:"contextUsage,omitempty"`
 	// Current goal mode; null when the session has no goal.
 	Goal *GoalModeState `json:"goal"`
+	// Vibe mode is on.
+	Vibe bool `json:"vibe"`
 }
 
 func (v *SessionState) UnmarshalJSON(data []byte) error {
@@ -2626,6 +2671,7 @@ func (v *SessionState) decodeFrom(raw map[string]json.RawMessage) error {
 	d.defaulted("dumpTools", &out.DumpTools, `[]`)
 	d.optional("contextUsage", &out.ContextUsage)
 	d.defaulted("goal", &out.Goal, `null`)
+	d.defaulted("vibe", &out.Vibe, `false`)
 	if d.err != nil {
 		return d.err
 	}
@@ -5077,6 +5123,8 @@ type ReadyEvent struct {
 	MaxReassembledFrameBytes  *int64  `json:"maxReassembledFrameBytes,omitempty"`
 	// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	SupportsBashExcludeFromContext *bool `json:"supportsBashExcludeFromContext,omitempty"`
+	// The server accepts the `vibe` command.
+	SupportsVibe *bool `json:"supportsVibe,omitempty"`
 }
 
 func (v *ReadyEvent) UnmarshalJSON(data []byte) error {
@@ -5092,6 +5140,7 @@ func (v *ReadyEvent) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("maxFrameBytes", &out.MaxFrameBytes)
 	d.optional("maxReassembledFrameBytes", &out.MaxReassembledFrameBytes)
 	d.optional("supportsBashExcludeFromContext", &out.SupportsBashExcludeFromContext)
+	d.optional("supportsVibe", &out.SupportsVibe)
 	if d.err != nil {
 		return d.err
 	}
@@ -8440,6 +8489,18 @@ type GoalCommand struct {
 func (c Commands) Goal(ctx context.Context, p GoalCommand) (GoalResult, error) {
 	var out GoalResult
 	err := c.call(ctx, "goal", p, 0, &out)
+	return out, err
+}
+
+// VibeCommand holds the parameters of "vibe".
+type VibeCommand struct {
+	Op VibeOp `json:"op"`
+}
+
+// Vibe sends "vibe": Read, enter or exit vibe mode with the lifecycle of the interactive `/vibe` toggle; exit kills every worker session.
+func (c Commands) Vibe(ctx context.Context, p VibeCommand) (VibeResult, error) {
+	var out VibeResult
+	err := c.call(ctx, "vibe", p, 0, &out)
 	return out, err
 }
 

@@ -208,6 +208,17 @@
 				"clientOmit": []
 			},
 			{
+				"name": "vibe",
+				"doc": "Read, enter or exit vibe mode with the lifecycle of the interactive `/vibe` toggle; exit kills every worker session.",
+				"params": "VibeParams",
+				"result": "VibeResult",
+				"nullable": false,
+				"unwrap": null,
+				"timeoutMs": null,
+				"completion": null,
+				"clientOmit": []
+			},
+			{
 				"name": "set_ask_dialog",
 				"doc": "Opt in to `ask` UI requests; returns the applied setting.",
 				"params": "SetAskDialogParams",
@@ -2373,6 +2384,29 @@
 			],
 			"type": "string"
 		},
+		"VibeOp": {
+			"enum": [
+				"get",
+				"enter",
+				"exit"
+			],
+			"type": "string"
+		},
+		"VibeResult": {
+			"type": "object",
+			"properties": {
+				"enabled": {
+					"type": "boolean"
+				},
+				"killed": {
+					"type": "integer"
+				}
+			},
+			"required": [
+				"enabled"
+			],
+			"description": "Vibe mode after the op; `killed` counts worker sessions an `exit` ended."
+		},
 		"GoalStatus": {
 			"enum": [
 				"active",
@@ -2846,6 +2880,11 @@
 					],
 					"description": "Current goal mode; null when the session has no goal.",
 					"default": null
+				},
+				"vibe": {
+					"type": "boolean",
+					"description": "Vibe mode is on.",
+					"default": false
 				}
 			},
 			"required": [
@@ -4918,6 +4957,10 @@
 				"supportsBashExcludeFromContext": {
 					"type": "boolean",
 					"description": "`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands."
+				},
+				"supportsVibe": {
+					"type": "boolean",
+					"description": "The server accepts the `vibe` command."
 				}
 			},
 			"required": [
@@ -6787,6 +6830,17 @@
 				},
 				"token_budget": {
 					"type": "integer"
+				}
+			},
+			"required": [
+				"op"
+			]
+		},
+		"VibeParams": {
+			"type": "object",
+			"properties": {
+				"op": {
+					"$ref": "#/$defs/VibeOp"
 				}
 			},
 			"required": [

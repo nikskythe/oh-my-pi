@@ -21,6 +21,7 @@ import type { SessionEntry, SessionTreeNode } from "../../session/session-entrie
 import type { SessionLeaseReport } from "../../session/session-storage";
 import { MAX_RPC_FRAME_BYTES, MAX_RPC_REASSEMBLED_BYTES, RpcFrameDecoder, type RpcProtocolVersion } from "./rpc-frame";
 import type { RpcGoalOp, RpcGoalResult } from "./rpc-goal";
+import type { RpcVibeOp, RpcVibeResult } from "./rpc-vibe";
 import type { RpcModelPickerResult } from "./rpc-model-picker";
 import {
 	RPC_MESSAGES_PAGE_BUSY_ERROR,
@@ -908,6 +909,11 @@ export class RpcClient {
 	async setSlowMode(enabled: boolean): Promise<boolean> {
 		const response = await this.#send({ type: "set_slow_mode", enabled });
 		return this.#getData<{ enabled: boolean }>(response).enabled;
+	}
+
+	/** Read, enter or exit vibe mode; `exit` kills every worker session. */
+	async vibe(op: RpcVibeOp): Promise<RpcVibeResult> {
+		return this.#getData(await this.#send({ type: "vibe", op }));
 	}
 
 	/**

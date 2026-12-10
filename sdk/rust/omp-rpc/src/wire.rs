@@ -2835,6 +2835,35 @@ impl GoalOp {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum VibeOp {
+	#[serde(rename = "get")]
+	Get,
+	#[serde(rename = "enter")]
+	Enter,
+	#[serde(rename = "exit")]
+	Exit,
+}
+
+impl VibeOp {
+	/// Wire value.
+	pub fn as_str(self) -> &'static str {
+		match self {
+			Self::Get => "get",
+			Self::Enter => "enter",
+			Self::Exit => "exit",
+		}
+	}
+}
+
+/// Vibe mode after the op; `killed` counts worker sessions an `exit` ended.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VibeResult {
+	pub enabled: bool,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub killed: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum GoalStatus {
 	#[serde(rename = "active")]
 	Active,
@@ -3197,6 +3226,9 @@ pub struct SessionState {
 	/// Current goal mode; null when the session has no goal.
 	#[serde(default = "default_session_state_goal")]
 	pub goal: Option<GoalModeState>,
+	/// Vibe mode is on.
+	#[serde(default = "default_session_state_vibe")]
+	pub vibe: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4345,6 +4377,9 @@ pub struct ReadyEvent {
 	/// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	#[serde(rename = "supportsBashExcludeFromContext", default, skip_serializing_if = "Option::is_none")]
 	pub supports_bash_exclude_from_context: Option<bool>,
+	/// The server accepts the `vibe` command.
+	#[serde(rename = "supportsVibe", default, skip_serializing_if = "Option::is_none")]
+	pub supports_vibe: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -5573,6 +5608,11 @@ pub struct GoalParams {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VibeParams {
+	pub op: VibeOp,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SetAskDialogParams {
 	pub enabled: bool,
 }
@@ -6449,6 +6489,10 @@ fn default_session_state_goal() -> Option<GoalModeState> {
 	serde_json::from_str("null").expect("valid wire default")
 }
 
+fn default_session_state_vibe() -> bool {
+	serde_json::from_str("false").expect("valid wire default")
+}
+
 fn default_token_usage_reasoning() -> i64 {
 	serde_json::from_str("0").expect("valid wire default")
 }
@@ -6779,6 +6823,22 @@ impl Command for GoalCommand {
 
 	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
 		serde_json::from_value::<GoalResult>(data.unwrap_or_else(|| Value::Object(Map::new())))
+	}
+}
+
+/// Read, enter or exit vibe mode with the lifecycle of the interactive `/vibe` toggle; exit kills every worker session.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VibeCommand {
+	pub op: VibeOp,
+}
+
+impl Command for VibeCommand {
+	const NAME: &'static str = "vibe";
+	const TIMEOUT_MS: Option<u64> = None;
+	type Output = VibeResult;
+
+	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
+		serde_json::from_value::<VibeResult>(data.unwrap_or_else(|| Value::Object(Map::new())))
 	}
 }
 

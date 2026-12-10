@@ -119,6 +119,12 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 		result: "GoalResult",
 	},
 	{
+		name: "vibe",
+		doc: "Read, enter or exit vibe mode with the lifecycle of the interactive `/vibe` toggle; exit kills every worker session.",
+		params: { op: "VibeOp" },
+		result: "VibeResult",
+	},
+	{
 		name: "set_ask_dialog",
 		doc: "Opt in to `ask` UI requests; returns the applied setting.",
 		params: { enabled: "boolean" },

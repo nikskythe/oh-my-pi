@@ -401,6 +401,14 @@ export type TodoStatus = "pending" | "in_progress" | "completed" | "abandoned";
 
 export type GoalOp = "get" | "create" | "resume" | "pause" | "drop";
 
+export type VibeOp = "get" | "enter" | "exit";
+
+/** Vibe mode after the op; `killed` counts worker sessions an `exit` ended. */
+export interface VibeResult {
+	enabled: boolean;
+	killed?: number;
+}
+
 export type GoalStatus = "active" | "paused" | "budget-limited" | "complete" | "dropped";
 
 export type SlashCommandSource = "builtin" | "skill" | "extension" | "custom" | "mcp_prompt" | "file";
@@ -538,6 +546,8 @@ export interface SessionState {
 	contextUsage?: ContextUsage;
 	/** Current goal mode; null when the session has no goal. */
 	goal?: GoalModeState | null;
+	/** Vibe mode is on. */
+	vibe?: boolean;
 }
 
 export interface PublishedShellJob {
@@ -1189,6 +1199,8 @@ export interface ReadyEvent {
 	maxReassembledFrameBytes?: number;
 	/** `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands. */
 	supportsBashExcludeFromContext?: boolean;
+	/** The server accepts the `vibe` command. */
+	supportsVibe?: boolean;
 }
 
 export type PromptStatus = "completed" | "aborted" | "error";
@@ -1770,6 +1782,10 @@ export interface GoalParams {
 	token_budget?: number;
 }
 
+export interface VibeParams {
+	op: VibeOp;
+}
+
 export interface SetAskDialogParams {
 	enabled: boolean;
 }
@@ -2112,6 +2128,7 @@ export interface RpcWireCommands {
 	set_fast_mode: { params: SetFastModeParams; result: FastModeResult };
 	set_slow_mode: { params: SetSlowModeParams; result: SetSlowModeResult };
 	goal: { params: GoalParams; result: GoalResult };
+	vibe: { params: VibeParams; result: VibeResult };
 	set_ask_dialog: { params: SetAskDialogParams; result: SetAskDialogResult };
 	get_available_commands: { params: undefined; result: GetAvailableCommandsResult };
 	get_entries: { params: GetEntriesParams; result: SessionEntries };

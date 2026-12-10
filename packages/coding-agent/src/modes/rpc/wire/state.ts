@@ -21,6 +21,11 @@ export const stateDefs = {
 	),
 	TodoStatus: "'pending' | 'in_progress' | 'completed' | 'abandoned'",
 	GoalOp: "'get' | 'create' | 'resume' | 'pause' | 'drop'",
+	VibeOp: "'get' | 'enter' | 'exit'",
+	VibeResult: doc(
+		{ enabled: "boolean", "killed?": "number.integer" },
+		"Vibe mode after the op; `killed` counts worker sessions an `exit` ended.",
+	),
 	GoalStatus: "'active' | 'paused' | 'budget-limited' | 'complete' | 'dropped'",
 	SlashCommandSource: "'builtin' | 'skill' | 'extension' | 'custom' | 'mcp_prompt' | 'file'",
 	SubagentSubscriptionLevel: doc(
@@ -157,6 +162,7 @@ export const stateDefs = {
 		dumpTools: absentAs("ToolDescriptor[]", []),
 		"contextUsage?": "ContextUsage",
 		goal: absentAs(doc("GoalModeState | null", "Current goal mode; null when the session has no goal."), null),
+		vibe: absentAs(doc("boolean", "Vibe mode is on."), false),
 	},
 
 	PublishedShellJob: {

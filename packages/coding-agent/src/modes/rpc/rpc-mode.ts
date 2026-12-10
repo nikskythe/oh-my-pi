@@ -100,6 +100,7 @@ import { claimRpcInput, readRpcInputFrames } from "./rpc-input";
 import { pageRpcMessages, RPC_MESSAGES_PAGE_BUSY_ERROR, RpcMessagesPageError } from "./rpc-messages";
 import { RpcBtwController } from "./rpc-btw";
 import { RpcGoalController } from "./rpc-goal";
+import { RpcVibeController } from "./rpc-vibe";
 import { DEFAULT_MODEL_PICKER_LIMIT, RpcModelPicker } from "./rpc-model-picker";
 import { RpcDictationBridge, type RpcDictationControllerFactory } from "./rpc-dictation";
 import { RpcLiveBridge, type RpcLiveSessionFactory } from "./rpc-live";
@@ -1758,6 +1759,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			maxFrameBytes: MAX_RPC_FRAME_BYTES,
 			maxReassembledFrameBytes: MAX_RPC_REASSEMBLED_BYTES,
 			supportsBashExcludeFromContext: true,
+			supportsVibe: true,
 		}),
 	);
 	const encodeFrames = (frame: object) => frameEncoder.encodeFrames(frame);
@@ -1790,6 +1792,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 	const btw = new RpcBtwController(session, output);
 	// A continuation abandoned while waiting leaves nothing to end the activity stretch: re-check settlement.
 	const goalController = new RpcGoalController(session, () => void settleWatcher.check());
+	const vibeController = new RpcVibeController(session);
 	// A scheduled or held goal turn will start a turn: every settle report treats it as busy,
 	// and any report of "not settled" for that reason is later closed by `session_settled`.
 	const goalTurnScheduled = watchedScheduledTurnProbe(
@@ -2109,6 +2112,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			{ detachesRun }: { detachesRun: boolean },
 		): Promise<T> =>
 			withSessionChange(async () => {
+				if (vibeController.enabled) throw new Error("Cannot change the session while vibe mode is active. Exit vibe mode first.");
 				await stopDictationForSessionChange();
 				await btw.close();
 				await goalController.beginSessionChange();
@@ -2165,6 +2169,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 	});
 	await goalController.reconcile();
 	await goalController.settled();
+	await vibeController.restore();
 
 	// Discriminates a store failure from any other dispose rejection below.
 	let persistenceFailure: Error | undefined;
@@ -2742,6 +2747,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 					})),
 					contextUsage: session.getContextUsage(),
 					goal: session.getGoalModeState() ?? null,
+					vibe: vibeController.enabled,
 				};
 				return success(id, "get_state", state);
 			}
@@ -2779,6 +2785,17 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 			case "set_ask_dialog":
 				return setAskDialog(command);
+
+			case "vibe": {
+				if (command.op !== "get" && command.op !== "enter" && command.op !== "exit") {
+					return error(id, "vibe", "op must be get, enter or exit");
+				}
+				try {
+					return success(id, "vibe", await vibeController.handle(command.op));
+				} catch (vibeError) {
+					return error(id, "vibe", toError(vibeError).message);
+				}
+			}
 
 			case "get_available_commands": {
 				return success(id, "get_available_commands", { commands: await getAvailableCommands() });
@@ -3355,8 +3372,14 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 	};
 
 	const handleCommand = async (command: RpcCommand): Promise<RpcResponse> => {
+		if (vibeController.enabled && (Object.hasOwn(SESSION_CHANGE_TYPES, command.type) || command.type === "navigate_tree")) {
+			return error(command.id, command.type, "Cannot change the session while vibe mode is active. Exit vibe mode first.");
+		}
 		if (!Object.hasOwn(SESSION_CHANGE_TYPES, command.type)) return handleCommandImpl(command);
-		return withSessionChange(() => handleCommandImpl(command));
+		const response = await withSessionChange(() => handleCommandImpl(command));
+		// A switch into a transcript whose last mode is vibe re-enters it, as the TUI does on resume.
+		if (response.success) await vibeController.restore();
+		return response;
 	};
 
 	// Deferred shutdown (pi.shutdown() from an extension) must not kill the
