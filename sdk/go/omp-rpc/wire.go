@@ -5077,6 +5077,8 @@ type ReadyEvent struct {
 	MaxReassembledFrameBytes  *int64  `json:"maxReassembledFrameBytes,omitempty"`
 	// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	SupportsBashExcludeFromContext *bool `json:"supportsBashExcludeFromContext,omitempty"`
+	// The server accepts `open_session.prepareRestore` and `restore_session`.
+	SupportsSessionRestore *bool `json:"supportsSessionRestore,omitempty"`
 }
 
 func (v *ReadyEvent) UnmarshalJSON(data []byte) error {
@@ -5092,6 +5094,7 @@ func (v *ReadyEvent) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("maxFrameBytes", &out.MaxFrameBytes)
 	d.optional("maxReassembledFrameBytes", &out.MaxReassembledFrameBytes)
 	d.optional("supportsBashExcludeFromContext", &out.SupportsBashExcludeFromContext)
+	d.optional("supportsSessionRestore", &out.SupportsSessionRestore)
 	if d.err != nil {
 		return d.err
 	}
@@ -7671,6 +7674,27 @@ func (v *ClearContextResult) decodeFrom(raw map[string]json.RawMessage) error {
 	return nil
 }
 
+type RestoreSessionResult struct {
+	Turn      bool     `json:"turn"`
+	Subagents []string `json:"subagents"`
+}
+
+func (v *RestoreSessionResult) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "RestoreSessionResult", v.decodeFrom)
+}
+
+func (v *RestoreSessionResult) decodeFrom(raw map[string]json.RawMessage) error {
+	var out RestoreSessionResult
+	d := fieldDecoder{raw: raw, owner: "RestoreSessionResult"}
+	d.required("turn", &out.Turn)
+	d.required("subagents", &out.Subagents)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
 type SetSlowModeResult struct {
 	Enabled bool `json:"enabled"`
 }
@@ -8389,12 +8413,21 @@ type OpenSessionCommand struct {
 	SessionID  *string `json:"sessionId,omitempty"`
 	Provider   *string `json:"provider,omitempty"`
 	ModelID    *string `json:"modelId,omitempty"`
+	// Prepare a different existing session opened by id for one `restore_session` call.
+	PrepareRestore *bool `json:"prepareRestore,omitempty"`
 }
 
 // OpenSession sends "open_session": Open a session, or start it when none exists: with `sessionDir` alone, the newest non-empty session in that directory; with `sessionId` (a lowercase UUID), the session carrying it, looked up as `switch_session` does (only in `sessionDir` when given), else a fresh session under that id. Give provider and modelId together to override the saved model; otherwise an unavailable saved model fails the request.
 func (c Commands) OpenSession(ctx context.Context, p OpenSessionCommand) (OpenSessionResult, error) {
 	var out OpenSessionResult
 	err := c.call(ctx, "open_session", p, 0, &out)
+	return out, err
+}
+
+// RestoreSession sends "restore_session": Resume the interrupted turn and subagents of the idle session just opened with `prepareRestore`.
+func (c Commands) RestoreSession(ctx context.Context) (RestoreSessionResult, error) {
+	var out RestoreSessionResult
+	err := c.call(ctx, "restore_session", nil, 0, &out)
 	return out, err
 }
 

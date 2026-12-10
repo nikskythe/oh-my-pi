@@ -4345,6 +4345,9 @@ pub struct ReadyEvent {
 	/// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	#[serde(rename = "supportsBashExcludeFromContext", default, skip_serializing_if = "Option::is_none")]
 	pub supports_bash_exclude_from_context: Option<bool>,
+	/// The server accepts `open_session.prepareRestore` and `restore_session`.
+	#[serde(rename = "supportsSessionRestore", default, skip_serializing_if = "Option::is_none")]
+	pub supports_session_restore: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -5546,6 +5549,15 @@ pub struct OpenSessionParams {
 	pub provider: Option<String>,
 	#[serde(rename = "modelId", default, skip_serializing_if = "Option::is_none")]
 	pub model_id: Option<String>,
+	/// Prepare a different existing session opened by id for one `restore_session` call.
+	#[serde(rename = "prepareRestore", default, skip_serializing_if = "Option::is_none")]
+	pub prepare_restore: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RestoreSessionResult {
+	pub turn: bool,
+	pub subagents: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6704,6 +6716,9 @@ pub struct OpenSessionCommand {
 	pub provider: Option<String>,
 	#[serde(rename = "modelId", default, skip_serializing_if = "Option::is_none")]
 	pub model_id: Option<String>,
+	/// Prepare a different existing session opened by id for one `restore_session` call.
+	#[serde(rename = "prepareRestore", default, skip_serializing_if = "Option::is_none")]
+	pub prepare_restore: Option<bool>,
 }
 
 impl Command for OpenSessionCommand {
@@ -6713,6 +6728,20 @@ impl Command for OpenSessionCommand {
 
 	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
 		serde_json::from_value::<OpenSessionResult>(data.unwrap_or_else(|| Value::Object(Map::new())))
+	}
+}
+
+/// Resume the interrupted turn and subagents of the idle session just opened with `prepareRestore`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct RestoreSessionCommand {}
+
+impl Command for RestoreSessionCommand {
+	const NAME: &'static str = "restore_session";
+	const TIMEOUT_MS: Option<u64> = None;
+	type Output = RestoreSessionResult;
+
+	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
+		serde_json::from_value::<RestoreSessionResult>(data.unwrap_or_else(|| Value::Object(Map::new())))
 	}
 }
 

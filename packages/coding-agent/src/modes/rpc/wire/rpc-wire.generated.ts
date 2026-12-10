@@ -1189,6 +1189,8 @@ export interface ReadyEvent {
 	maxReassembledFrameBytes?: number;
 	/** `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands. */
 	supportsBashExcludeFromContext?: boolean;
+	/** The server accepts `open_session.prepareRestore` and `restore_session`. */
+	supportsSessionRestore?: boolean;
 }
 
 export type PromptStatus = "completed" | "aborted" | "error";
@@ -1750,6 +1752,13 @@ export interface OpenSessionParams {
 	sessionId?: string;
 	provider?: string;
 	modelId?: string;
+	/** Prepare a different existing session opened by id for one `restore_session` call. */
+	prepareRestore?: boolean;
+}
+
+export interface RestoreSessionResult {
+	turn: boolean;
+	subagents: string[];
 }
 
 export interface SetFastModeParams {
@@ -2108,6 +2117,7 @@ export interface RpcWireCommands {
 	new_session: { params: NewSessionParams; result: CancellationResult };
 	clear_context: { params: undefined; result: ClearContextResult };
 	open_session: { params: OpenSessionParams; result: OpenSessionResult };
+	restore_session: { params: undefined; result: RestoreSessionResult };
 	get_state: { params: undefined; result: SessionState };
 	set_fast_mode: { params: SetFastModeParams; result: FastModeResult };
 	set_slow_mode: { params: SetSlowModeParams; result: SetSlowModeResult };

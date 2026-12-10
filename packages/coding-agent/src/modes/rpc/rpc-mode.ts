@@ -557,6 +557,7 @@ const SESSION_CHANGE_TYPES: Record<string, true> = {
 	branch: true,
 	fork: true,
 	open_session: true,
+	restore_session: true,
 };
 
 /**
@@ -1704,6 +1705,7 @@ export interface RpcModeOptions {
 	/** `--no-ui`: extensions run with `hasUI=false` and no UI frames; tool UI and host-issued login are unaffected. */
 	headless?: boolean;
 	subagentEventBus?: EventBus;
+	eventBus?: EventBus;
 	input?: ReadableStream<Uint8Array>;
 	/** Builds `live_start` sessions; defaults to the real {@link LiveSessionController}. */
 	createLiveSession?: RpcLiveSessionFactory;
@@ -1758,6 +1760,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			maxFrameBytes: MAX_RPC_FRAME_BYTES,
 			maxReassembledFrameBytes: MAX_RPC_REASSEMBLED_BYTES,
 			supportsBashExcludeFromContext: true,
+			supportsSessionRestore: true,
 		}),
 	);
 	const encodeFrames = (frame: object) => frameEncoder.encodeFrames(frame);
@@ -2154,8 +2157,14 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 		uiContext: headless ? undefined : rpcUiContext,
 	});
 
+	let restoreTarget: { file: string; leaf: string | null } | undefined;
+	let runStarts = 0;
 	// Output all agent events as JSON; prompt results follow the frame that settled them.
 	session.subscribe(event => {
+		if (event.type === "agent_start") {
+			runStarts++;
+			restoreTarget = undefined;
+		}
 		sessionEvents.forward(event);
 		// Before the prompt-result and settle reports: a goal continuation decided at this
 		// agent_end is scheduled (and reported as pending) before either reads settlement.
@@ -2663,9 +2672,16 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			}
 
 			case "open_session": {
+				if (command.prepareRestore !== undefined && typeof command.prepareRestore !== "boolean") {
+					return error(id, "open_session", "prepareRestore must be a boolean.");
+				}
 				const requestedModel = await resolveRequestedRpcModel(session, command);
 				// Validation first, as for the other session changes.
 				const target = await findRpcOpenSessionTarget(session, command);
+				if (command.prepareRestore && (!command.sessionId || !target.resume || target.alreadyOpen)) {
+					return error(id, "open_session", "Restoration requires opening a different existing session by id.");
+				}
+				const startsBeforeOpen = runStarts;
 				await stopDictationForSessionChange();
 				const fileBeforeOpen = session.sessionFile;
 				await btw.close();
@@ -2687,8 +2703,29 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 					if (session.sessionFile !== fileBeforeOpen) promptResults.abortOpen();
 					void settleWatcher.check();
 					await emitAvailableCommandsUpdate();
+					if (command.prepareRestore && session.sessionFile && runStarts === startsBeforeOpen) {
+						restoreTarget = { file: session.sessionFile, leaf: session.sessionManager.getLeafId() };
+					}
 				}
 				return success(id, "open_session", result);
+			}
+
+			case "restore_session": {
+				const { restoreSession } = await import("../../task/restore");
+				const target = restoreTarget;
+				restoreTarget = undefined;
+				if (
+					!target ||
+					!inputGate.isCurrent(command) ||
+					target.file !== session.sessionFile ||
+					target.leaf !== session.sessionManager.getLeafId() ||
+					session.isRunActive ||
+					session.hasAdmittedSubmission ||
+					session.queuedMessageCount > 0
+				) {
+					return error(id, "restore_session", "Recovery requires a newly opened, idle session prepared for restoration.");
+				}
+				return success(id, "restore_session", await restoreSession(session, { eventBus: options.eventBus, subagentEventBus }));
 			}
 
 			// =================================================================
@@ -3355,6 +3392,16 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 	};
 
 	const handleCommand = async (command: RpcCommand): Promise<RpcResponse> => {
+		if (
+			command.type !== "restore_session" &&
+			(Object.hasOwn(SESSION_CHANGE_TYPES, command.type) ||
+				Object.hasOwn(USER_INPUT_TYPES, command.type) ||
+				command.type === "navigate_tree" ||
+				command.type === "abort" ||
+				command.type === "abort_and_restore_queue")
+		) {
+			restoreTarget = undefined;
+		}
 		if (!Object.hasOwn(SESSION_CHANGE_TYPES, command.type)) return handleCommandImpl(command);
 		return withSessionChange(() => handleCommandImpl(command));
 	};

@@ -19,6 +19,7 @@ export const frameDefs = {
 				"boolean",
 				"`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.",
 			),
+			"supportsSessionRestore?": doc("boolean", "The server accepts `open_session.prepareRestore` and `restore_session`."),
 		},
 		"First frame after startup; transport fields are absent on servers without protocol v2.",
 	),

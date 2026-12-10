@@ -836,11 +836,18 @@ export class RpcClient {
 	 * rejects with `Could not restore model <provider/id>`.
 	 */
 	async openSession(
-		target: { sessionDir: string; sessionId?: string } | { sessionDir?: string; sessionId: string },
+		target: ({ sessionDir: string; sessionId?: string } | { sessionDir?: string; sessionId: string }) & {
+			prepareRestore?: boolean;
+		},
 		model?: { provider: string; modelId: string },
 	): Promise<RpcOpenSessionResult> {
 		const response = await this.#send({ type: "open_session", ...target, ...model });
 		return this.#getData(response);
+	}
+
+	/** Start the interrupted work in the session just opened with `prepareRestore`. */
+	async restoreSession(): Promise<{ turn: boolean; subagents: string[] }> {
+		return this.#getData(await this.#send({ type: "restore_session" }, 60_000));
 	}
 
 	/**

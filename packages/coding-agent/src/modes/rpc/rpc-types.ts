@@ -72,7 +72,9 @@ export type RpcCommand =
 			sessionId?: string;
 			provider?: string;
 			modelId?: string;
+			prepareRestore?: boolean;
 	  }
+	| { id?: string; type: "restore_session" }
 
 	// State
 	| { id?: string; type: "get_state" }
@@ -417,6 +419,7 @@ export interface RpcReadyFrame {
 	maxReassembledFrameBytes: number;
 	/** `bash` accepts `excludeFromContext`; older runtimes omit this capability. Require exactly `true`. */
 	supportsBashExcludeFromContext?: boolean;
+	supportsSessionRestore?: boolean;
 }
 
 export interface RpcChunkFrame {
@@ -499,6 +502,7 @@ export type RpcResponse =
 	| { id?: string; type: "response"; command: "new_session"; success: true; data: { cancelled: boolean } }
 	| { id?: string; type: "response"; command: "clear_context"; success: true; data: { droppedCount: number } }
 	| { id?: string; type: "response"; command: "open_session"; success: true; data: RpcOpenSessionResult }
+	| { id?: string; type: "response"; command: "restore_session"; success: true; data: { turn: boolean; subagents: string[] } }
 
 	// State
 	| { id?: string; type: "response"; command: "get_state"; success: true; data: RpcSessionState }

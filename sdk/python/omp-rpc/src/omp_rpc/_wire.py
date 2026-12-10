@@ -1405,6 +1405,8 @@ class ReadyEvent:
     max_reassembled_frame_bytes: int | None = None
     supports_bash_exclude_from_context: bool | None = None
     """`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands."""
+    supports_session_restore: bool | None = None
+    """The server accepts `open_session.prepareRestore` and `restore_session`."""
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -1844,6 +1846,12 @@ class AbortAndDeliverQueueResult:
 @dataclass(slots=True, frozen=True, kw_only=True)
 class ClearContextResult:
     dropped_count: float
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
+class RestoreSessionResult:
+    turn: bool
+    subagents: tuple[str, ...]
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -3004,6 +3012,7 @@ def parse_ready_event(value: object, path: str = "ReadyEvent") -> ReadyEvent:
         max_frame_bytes=optional(payload, "maxFrameBytes", decode_int, path),
         max_reassembled_frame_bytes=optional(payload, "maxReassembledFrameBytes", decode_int, path),
         supports_bash_exclude_from_context=optional(payload, "supportsBashExcludeFromContext", decode_bool, path),
+        supports_session_restore=optional(payload, "supportsSessionRestore", decode_bool, path),
     )
 
 
@@ -3496,6 +3505,14 @@ def parse_clear_context_result(value: object, path: str = "ClearContextResult") 
     )
 
 
+def parse_restore_session_result(value: object, path: str = "RestoreSessionResult") -> RestoreSessionResult:
+    payload = expect_object(value, path)
+    return RestoreSessionResult(
+        turn=required(payload, "turn", decode_bool, path),
+        subagents=required(payload, "subagents", array(decode_str), path),
+    )
+
+
 def parse_live_connect_result(value: object, path: str = "LiveConnectResult") -> LiveConnectResult:
     payload = expect_object(value, path)
     return LiveConnectResult(
@@ -3717,7 +3734,7 @@ class WireClient:
         params: dict[str, object] = {}
         return parse_clear_context_result(self._command("clear_context", params), "clear_context")
 
-    def open_session(self, *, session_dir: str | Path | None = None, session_id: str | None = None, provider: str | None = None, model_id: str | None = None) -> OpenSessionResult:
+    def open_session(self, *, session_dir: str | Path | None = None, session_id: str | None = None, provider: str | None = None, model_id: str | None = None, prepare_restore: bool | None = None) -> OpenSessionResult:
         """Open a session, or start it when none exists: with `sessionDir` alone, the newest non-empty session in that directory; with `sessionId` (a lowercase UUID), the session carrying it, looked up as `switch_session` does (only in `sessionDir` when given), else a fresh session under that id. Give provider and modelId together to override the saved model; otherwise an unavailable saved model fails the request."""
         params: dict[str, object] = {}
         if session_dir is not None:
@@ -3728,7 +3745,14 @@ class WireClient:
             params["provider"] = provider
         if model_id is not None:
             params["modelId"] = model_id
+        if prepare_restore is not None:
+            params["prepareRestore"] = prepare_restore
         return parse_open_session_result(self._command("open_session", params), "open_session")
+
+    def restore_session(self) -> RestoreSessionResult:
+        """Resume the interrupted turn and subagents of the idle session just opened with `prepareRestore`."""
+        params: dict[str, object] = {}
+        return parse_restore_session_result(self._command("restore_session", params), "restore_session")
 
     def get_state(self) -> SessionState:
         """Snapshot the session state."""
@@ -4511,6 +4535,7 @@ __all__ = [
     "ReadyEvent",
     "RedactedThinkingContent",
     "RemoveQueuedMessageResult",
+    "RestoreSessionResult",
     "RestoredQueuedMessage",
     "RetryFallbackAppliedEvent",
     "RetryFallbackSucceededEvent",
@@ -4705,6 +4730,7 @@ __all__ = [
     "parse_ready_event",
     "parse_redacted_thinking_content",
     "parse_remove_queued_message_result",
+    "parse_restore_session_result",
     "parse_restored_queued_message",
     "parse_retry_fallback_applied_event",
     "parse_retry_fallback_succeeded_event",

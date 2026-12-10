@@ -94,8 +94,19 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 	{
 		name: "open_session",
 		doc: "Open a session, or start it when none exists: with `sessionDir` alone, the newest non-empty session in that directory; with `sessionId` (a lowercase UUID), the session carrying it, looked up as `switch_session` does (only in `sessionDir` when given), else a fresh session under that id. Give provider and modelId together to override the saved model; otherwise an unavailable saved model fails the request.",
-		params: { "sessionDir?": "string", "sessionId?": "string", "provider?": "string", "modelId?": "string" },
+		params: {
+			"sessionDir?": "string",
+			"sessionId?": "string",
+			"provider?": "string",
+			"modelId?": "string",
+			"prepareRestore?": doc("boolean", "Prepare a different existing session opened by id for one `restore_session` call."),
+		},
 		result: "OpenSessionResult",
+	},
+	{
+		name: "restore_session",
+		doc: "Resume the interrupted turn and subagents of the idle session just opened with `prepareRestore`.",
+		result: { turn: "boolean", subagents: "string[]" },
 	},
 
 	{ name: "get_state", doc: "Snapshot the session state.", result: "SessionState" },

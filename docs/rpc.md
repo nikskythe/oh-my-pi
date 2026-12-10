@@ -404,6 +404,8 @@ A successful `open_session` also marks still-open RPC prompt tickets aborted, ev
 
 A resumed session restores its saved model, as `--continue` does. When none of its saved models can be restored (for example, after a model id rename or with no credentials for the provider), `open_session` fails with `Could not restore model <provider/id>` rather than send the transcript to another model. The previous session stays active, and the process keeps serving, but a turn that was running in it has been aborted, as with any session switch. `switch_session` fails the same way.
 
+When `ready.supportsSessionRestore` is `true`, use `open_session` with the exact existing `sessionId` and `prepareRestore: true` to opt in to recovery. Then call `{ id?, type: "restore_session" }` once, after loading history and configuring UI and subagent subscriptions. Recovery returns `{ turn: boolean, subagents: string[] }`: the main turn was scheduled if `turn` is true; `subagents` lists resumed background agents. Opening a session normally never starts recovery. Restoration is refused once the prepared session has started new work or been changed.
+
 To bind with a specific model instead, pass `provider` and `modelId` together, as in `set_model`. Like `--model` at startup, they replace the saved model and skip its check. An unknown pair fails with `Model not found: <provider>/<modelId>` before any session change. A resumed session records the model when it differs from the saved one, and an already-open or fresh session selects it as `set_model` does. `switch_session` accepts the same pair.
 
 ```json
