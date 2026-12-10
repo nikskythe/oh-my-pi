@@ -146,6 +146,19 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 		unwrap: "todoPhases",
 	},
 	{
+		name: "schedule",
+		doc: "Manage the native session scheduler. Add/start enables delivery; list and cancel do not arm it.",
+		params: {
+			op: "ScheduleOp",
+			"text?": "string",
+			"when?": "string",
+			"dueAt?": "number.integer",
+			"promptId?": "number.integer",
+			"all?": "boolean",
+		},
+		result: { prompts: "ScheduledPrompt[]", "added?": "ScheduledPrompt", "cancelled?": "number.integer" },
+	},
+	{
 		name: "set_host_tools",
 		doc: "Replace the host-owned tools the server may call back into.",
 		params: { tools: "HostToolDefinition[]" },

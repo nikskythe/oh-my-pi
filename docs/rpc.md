@@ -270,6 +270,27 @@ correlate it via `id`. Ordering across concurrent commands is not guaranteed
 
 `set_label` sets an entry's label, or clears it when `label` is omitted; it fails for an unknown `entryId`.
 
+### Scheduled prompts
+
+When `ready.supportsScheduledPrompts` is `true`, send
+`{ id?, type: "schedule", op: "list" | "add" | "cancel" | "start" | "stop" }`.
+This is the same pending queue as interactive `/schedule`, stored in the session.
+
+- `list` returns pending prompts without starting their timers.
+- `add` accepts `text` and exactly one of `dueAt` (future epoch milliseconds) or
+  `when` (a duration such as `30m`, a local clock time such as `14:05`, or `reset`
+  for the active provider's known rate-limit reset). It also starts delivery.
+- `cancel` takes either a positive `promptId` or `all: true`.
+- `start` enables delivery, including jobs that became due while the session was
+  closed. This is opt-in because not every RPC host is prepared to display an
+  unsolicited turn. `stop` suspends delivery without removing pending prompts.
+
+Every successful operation returns `data.prompts`, ordered by due time. Each
+entry contains `{ id, text, dueAt, createdAt }`. `add` also returns `data.added`;
+`cancel` returns `data.cancelled` (the number of removed prompts). A due prompt
+is submitted as a normal user-initiated turn and joins the follow-up queue if
+another turn is streaming.
+
 ### Messages
 
 - `{ id?, type: "get_messages" }`

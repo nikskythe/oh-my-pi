@@ -37,6 +37,8 @@ export const stateDefs = {
 		"notes?": "string[]",
 	},
 	TodoPhase: { name: "string", tasks: "TodoItem[]" },
+	ScheduleOp: "'list' | 'add' | 'cancel' | 'start' | 'stop'",
+	ScheduledPrompt: { id: "number.integer", text: "string", dueAt: "number.integer", createdAt: "number.integer" },
 	ContextUsage: { tokens: "number.integer", contextWindow: "number.integer", percent: "number" },
 	QueuedMessagesState: doc(
 		{

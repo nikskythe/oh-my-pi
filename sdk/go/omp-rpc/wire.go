@@ -2224,6 +2224,54 @@ func (v *TodoPhase) decodeFrom(raw map[string]json.RawMessage) error {
 	return nil
 }
 
+type ScheduleOp string
+
+const (
+	ScheduleOpList   ScheduleOp = "list"
+	ScheduleOpAdd    ScheduleOp = "add"
+	ScheduleOpCancel ScheduleOp = "cancel"
+	ScheduleOpStart  ScheduleOp = "start"
+	ScheduleOpStop   ScheduleOp = "stop"
+)
+
+func (v *ScheduleOp) UnmarshalJSON(data []byte) error {
+	s, err := decodeString(data, "ScheduleOp")
+	if err != nil {
+		return err
+	}
+	switch value := ScheduleOp(s); value {
+	case ScheduleOpList, ScheduleOpAdd, ScheduleOpCancel, ScheduleOpStart, ScheduleOpStop:
+		*v = value
+		return nil
+	}
+	return unknownValue("ScheduleOp", s)
+}
+
+type ScheduledPrompt struct {
+	ID        int64  `json:"id"`
+	Text      string `json:"text"`
+	DueAt     int64  `json:"dueAt"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+func (v *ScheduledPrompt) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "ScheduledPrompt", v.decodeFrom)
+}
+
+func (v *ScheduledPrompt) decodeFrom(raw map[string]json.RawMessage) error {
+	var out ScheduledPrompt
+	d := fieldDecoder{raw: raw, owner: "ScheduledPrompt"}
+	d.required("id", &out.ID)
+	d.required("text", &out.Text)
+	d.required("dueAt", &out.DueAt)
+	d.required("createdAt", &out.CreatedAt)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
 type ContextUsage struct {
 	Tokens        int64   `json:"tokens"`
 	ContextWindow int64   `json:"contextWindow"`
@@ -5077,6 +5125,8 @@ type ReadyEvent struct {
 	MaxReassembledFrameBytes  *int64  `json:"maxReassembledFrameBytes,omitempty"`
 	// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	SupportsBashExcludeFromContext *bool `json:"supportsBashExcludeFromContext,omitempty"`
+	// The server accepts the `schedule` command.
+	SupportsScheduledPrompts *bool `json:"supportsScheduledPrompts,omitempty"`
 }
 
 func (v *ReadyEvent) UnmarshalJSON(data []byte) error {
@@ -5092,6 +5142,7 @@ func (v *ReadyEvent) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("maxFrameBytes", &out.MaxFrameBytes)
 	d.optional("maxReassembledFrameBytes", &out.MaxReassembledFrameBytes)
 	d.optional("supportsBashExcludeFromContext", &out.SupportsBashExcludeFromContext)
+	d.optional("supportsScheduledPrompts", &out.SupportsScheduledPrompts)
 	if d.err != nil {
 		return d.err
 	}
@@ -7747,6 +7798,29 @@ func (v *SetTodosResult) decodeFrom(raw map[string]json.RawMessage) error {
 	return nil
 }
 
+type ScheduleResult struct {
+	Prompts   []ScheduledPrompt `json:"prompts"`
+	Added     *ScheduledPrompt  `json:"added,omitempty"`
+	Cancelled *int64            `json:"cancelled,omitempty"`
+}
+
+func (v *ScheduleResult) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "ScheduleResult", v.decodeFrom)
+}
+
+func (v *ScheduleResult) decodeFrom(raw map[string]json.RawMessage) error {
+	var out ScheduleResult
+	d := fieldDecoder{raw: raw, owner: "ScheduleResult"}
+	d.required("prompts", &out.Prompts)
+	d.optional("added", &out.Added)
+	d.optional("cancelled", &out.Cancelled)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
 type SetHostToolsResult struct {
 	ToolNames []string `json:"toolNames"`
 }
@@ -8491,6 +8565,23 @@ func (c Commands) SetTodos(ctx context.Context, p SetTodosCommand) ([]TodoPhase,
 	var out SetTodosResult
 	err := c.call(ctx, "set_todos", p, 0, &out)
 	return out.TodoPhases, err
+}
+
+// ScheduleCommand holds the parameters of "schedule".
+type ScheduleCommand struct {
+	Op       ScheduleOp `json:"op"`
+	Text     *string    `json:"text,omitempty"`
+	When     *string    `json:"when,omitempty"`
+	DueAt    *int64     `json:"dueAt,omitempty"`
+	PromptID *int64     `json:"promptId,omitempty"`
+	All      *bool      `json:"all,omitempty"`
+}
+
+// Schedule sends "schedule": Manage the native session scheduler. Add/start enables delivery; list and cancel do not arm it.
+func (c Commands) Schedule(ctx context.Context, p ScheduleCommand) (ScheduleResult, error) {
+	var out ScheduleResult
+	err := c.call(ctx, "schedule", p, 0, &out)
+	return out, err
 }
 
 // SetHostToolsCommand holds the parameters of "set_host_tools".

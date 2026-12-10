@@ -424,6 +424,15 @@ export interface TodoPhase {
 	tasks: TodoItem[];
 }
 
+export type ScheduleOp = "list" | "add" | "cancel" | "start" | "stop";
+
+export interface ScheduledPrompt {
+	id: number;
+	text: string;
+	dueAt: number;
+	createdAt: number;
+}
+
 export interface ContextUsage {
 	tokens: number;
 	contextWindow: number;
@@ -1189,6 +1198,8 @@ export interface ReadyEvent {
 	maxReassembledFrameBytes?: number;
 	/** `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands. */
 	supportsBashExcludeFromContext?: boolean;
+	/** The server accepts the `schedule` command. */
+	supportsScheduledPrompts?: boolean;
 }
 
 export type PromptStatus = "completed" | "aborted" | "error";
@@ -1794,6 +1805,21 @@ export interface SetTodosResult {
 	todoPhases: TodoPhase[];
 }
 
+export interface ScheduleParams {
+	op: ScheduleOp;
+	text?: string;
+	when?: string;
+	dueAt?: number;
+	promptId?: number;
+	all?: boolean;
+}
+
+export interface ScheduleResult {
+	prompts: ScheduledPrompt[];
+	added?: ScheduledPrompt;
+	cancelled?: number;
+}
+
 export interface SetHostToolsParams {
 	tools: HostToolDefinition[];
 }
@@ -2117,6 +2143,7 @@ export interface RpcWireCommands {
 	get_entries: { params: GetEntriesParams; result: SessionEntries };
 	get_tree: { params: undefined; result: SessionTree };
 	set_todos: { params: SetTodosParams; result: SetTodosResult };
+	schedule: { params: ScheduleParams; result: ScheduleResult };
 	set_host_tools: { params: SetHostToolsParams; result: SetHostToolsResult };
 	set_host_uri_schemes: { params: SetHostUriSchemesParams; result: SetHostUriSchemesResult };
 	set_subagent_subscription: { params: SetSubagentSubscriptionParams; result: SetSubagentSubscriptionResult };

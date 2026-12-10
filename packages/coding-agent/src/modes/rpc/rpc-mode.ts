@@ -111,6 +111,7 @@ import {
 	watchAndReportPromptResult,
 } from "./rpc-prompt-results";
 import { RpcSessionEventForwarder } from "./rpc-session-events";
+import { handleRpcSchedule } from "./rpc-schedule";
 import { RpcSessionSettleWatcher, watchedScheduledTurnProbe } from "./rpc-session-settle";
 import {
 	RpcSubagentRegistry,
@@ -1758,6 +1759,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			maxFrameBytes: MAX_RPC_FRAME_BYTES,
 			maxReassembledFrameBytes: MAX_RPC_REASSEMBLED_BYTES,
 			supportsBashExcludeFromContext: true,
+			supportsScheduledPrompts: true,
 		}),
 	);
 	const encodeFrames = (frame: object) => frameEncoder.encodeFrames(frame);
@@ -1785,6 +1787,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 		return { id, type: "response", command, success: false, error: message, ...(code ? { code } : {}) };
 	};
 
+	let scheduleClientClosed = false;
 	const extensionUserMessageTracker = new RpcExtensionUserMessageTracker();
 	const wordPredictor = new RpcWordPredictor();
 	const btw = new RpcBtwController(session, output);
@@ -2777,6 +2780,27 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 				}
 			}
 
+			case "schedule": {
+				const sessionId = session.sessionManager.getSessionId();
+				try {
+					return success(
+						id,
+						"schedule",
+						await handleRpcSchedule(
+							session.scheduledPrompts,
+							command,
+							signal => session.resolveRateLimitResetAt(signal),
+							() =>
+								!scheduleClientClosed &&
+								!session.isSessionTransitioning &&
+								session.sessionManager.getSessionId() === sessionId,
+						),
+					);
+				} catch (cause) {
+					return error(id, "schedule", cause instanceof Error ? cause.message : String(cause));
+				}
+			}
+
 			case "set_ask_dialog":
 				return setAskDialog(command);
 
@@ -3401,6 +3425,8 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 	heldFrames = undefined;
 	for (const parsed of held) inputDispatcher.dispatch(parsed);
 	await inputRead;
+	scheduleClientClosed = true;
+	session.scheduledPrompts.stop();
 
 	// stdin closed — RPC client is gone. Fail pending side-channel requests
 	// first so active/queued commands can settle, then drain accepted work.

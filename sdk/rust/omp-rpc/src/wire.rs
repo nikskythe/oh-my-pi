@@ -2977,6 +2977,43 @@ pub struct TodoPhase {
 	pub tasks: Vec<TodoItem>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ScheduleOp {
+	#[serde(rename = "list")]
+	List,
+	#[serde(rename = "add")]
+	Add,
+	#[serde(rename = "cancel")]
+	Cancel,
+	#[serde(rename = "start")]
+	Start,
+	#[serde(rename = "stop")]
+	Stop,
+}
+
+impl ScheduleOp {
+	/// Wire value.
+	pub fn as_str(self) -> &'static str {
+		match self {
+			Self::List => "list",
+			Self::Add => "add",
+			Self::Cancel => "cancel",
+			Self::Start => "start",
+			Self::Stop => "stop",
+		}
+	}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScheduledPrompt {
+	pub id: i64,
+	pub text: String,
+	#[serde(rename = "dueAt")]
+	pub due_at: i64,
+	#[serde(rename = "createdAt")]
+	pub created_at: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ContextUsage {
 	pub tokens: i64,
@@ -4345,6 +4382,9 @@ pub struct ReadyEvent {
 	/// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	#[serde(rename = "supportsBashExcludeFromContext", default, skip_serializing_if = "Option::is_none")]
 	pub supports_bash_exclude_from_context: Option<bool>,
+	/// The server accepts the `schedule` command.
+	#[serde(rename = "supportsScheduledPrompts", default, skip_serializing_if = "Option::is_none")]
+	pub supports_scheduled_prompts: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -5605,6 +5645,30 @@ pub struct SetTodosResult {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScheduleParams {
+	pub op: ScheduleOp,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub text: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub when: Option<String>,
+	#[serde(rename = "dueAt", default, skip_serializing_if = "Option::is_none")]
+	pub due_at: Option<i64>,
+	#[serde(rename = "promptId", default, skip_serializing_if = "Option::is_none")]
+	pub prompt_id: Option<i64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub all: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScheduleResult {
+	pub prompts: Vec<ScheduledPrompt>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub added: Option<ScheduledPrompt>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub cancelled: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SetHostToolsParams {
 	pub tools: Vec<HostToolDefinition>,
 }
@@ -6856,6 +6920,32 @@ impl Command for SetTodosCommand {
 
 	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
 		serde_json::from_value::<SetTodosResult>(data.unwrap_or_else(|| Value::Object(Map::new()))).map(|result| result.todo_phases)
+	}
+}
+
+/// Manage the native session scheduler. Add/start enables delivery; list and cancel do not arm it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScheduleCommand {
+	pub op: ScheduleOp,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub text: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub when: Option<String>,
+	#[serde(rename = "dueAt", default, skip_serializing_if = "Option::is_none")]
+	pub due_at: Option<i64>,
+	#[serde(rename = "promptId", default, skip_serializing_if = "Option::is_none")]
+	pub prompt_id: Option<i64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub all: Option<bool>,
+}
+
+impl Command for ScheduleCommand {
+	const NAME: &'static str = "schedule";
+	const TIMEOUT_MS: Option<u64> = None;
+	type Output = ScheduleResult;
+
+	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
+		serde_json::from_value::<ScheduleResult>(data.unwrap_or_else(|| Value::Object(Map::new())))
 	}
 }
 

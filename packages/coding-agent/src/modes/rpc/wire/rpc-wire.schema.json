@@ -263,6 +263,17 @@
 				"clientOmit": []
 			},
 			{
+				"name": "schedule",
+				"doc": "Manage the native session scheduler. Add/start enables delivery; list and cancel do not arm it.",
+				"params": "ScheduleParams",
+				"result": "ScheduleResult",
+				"nullable": false,
+				"unwrap": null,
+				"timeoutMs": null,
+				"completion": null,
+				"clientOmit": []
+			},
+			{
 				"name": "set_host_tools",
 				"doc": "Replace the host-owned tools the server may call back into.",
 				"params": "SetHostToolsParams",
@@ -2461,6 +2472,39 @@
 			"required": [
 				"name",
 				"tasks"
+			]
+		},
+		"ScheduleOp": {
+			"enum": [
+				"list",
+				"add",
+				"cancel",
+				"start",
+				"stop"
+			],
+			"type": "string"
+		},
+		"ScheduledPrompt": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "integer"
+				},
+				"text": {
+					"type": "string"
+				},
+				"dueAt": {
+					"type": "integer"
+				},
+				"createdAt": {
+					"type": "integer"
+				}
+			},
+			"required": [
+				"id",
+				"text",
+				"dueAt",
+				"createdAt"
 			]
 		},
 		"ContextUsage": {
@@ -4918,6 +4962,10 @@
 				"supportsBashExcludeFromContext": {
 					"type": "boolean",
 					"description": "`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands."
+				},
+				"supportsScheduledPrompts": {
+					"type": "boolean",
+					"description": "The server accepts the `schedule` command."
 				}
 			},
 			"required": [
@@ -6863,6 +6911,52 @@
 			},
 			"required": [
 				"todoPhases"
+			]
+		},
+		"ScheduleParams": {
+			"type": "object",
+			"properties": {
+				"op": {
+					"$ref": "#/$defs/ScheduleOp"
+				},
+				"text": {
+					"type": "string"
+				},
+				"when": {
+					"type": "string"
+				},
+				"dueAt": {
+					"type": "integer"
+				},
+				"promptId": {
+					"type": "integer"
+				},
+				"all": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"op"
+			]
+		},
+		"ScheduleResult": {
+			"type": "object",
+			"properties": {
+				"prompts": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ScheduledPrompt"
+					}
+				},
+				"added": {
+					"$ref": "#/$defs/ScheduledPrompt"
+				},
+				"cancelled": {
+					"type": "integer"
+				}
+			},
+			"required": [
+				"prompts"
 			]
 		},
 		"SetHostToolsParams": {
