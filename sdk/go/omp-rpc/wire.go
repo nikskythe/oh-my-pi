@@ -2224,6 +2224,27 @@ func (v *TodoPhase) decodeFrom(raw map[string]json.RawMessage) error {
 	return nil
 }
 
+type AgentPauseState struct {
+	Paused   bool   `json:"paused"`
+	PausedAt *int64 `json:"pausedAt,omitempty"`
+}
+
+func (v *AgentPauseState) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "AgentPauseState", v.decodeFrom)
+}
+
+func (v *AgentPauseState) decodeFrom(raw map[string]json.RawMessage) error {
+	var out AgentPauseState
+	d := fieldDecoder{raw: raw, owner: "AgentPauseState"}
+	d.required("paused", &out.Paused)
+	d.optional("pausedAt", &out.PausedAt)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
 type ContextUsage struct {
 	Tokens        int64   `json:"tokens"`
 	ContextWindow int64   `json:"contextWindow"`
@@ -5077,6 +5098,8 @@ type ReadyEvent struct {
 	MaxReassembledFrameBytes  *int64  `json:"maxReassembledFrameBytes,omitempty"`
 	// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	SupportsBashExcludeFromContext *bool `json:"supportsBashExcludeFromContext,omitempty"`
+	// The server accepts `pause_all`, `resume_all`, and `get_pause_state`.
+	SupportsAgentPause *bool `json:"supportsAgentPause,omitempty"`
 }
 
 func (v *ReadyEvent) UnmarshalJSON(data []byte) error {
@@ -5092,6 +5115,7 @@ func (v *ReadyEvent) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("maxFrameBytes", &out.MaxFrameBytes)
 	d.optional("maxReassembledFrameBytes", &out.MaxReassembledFrameBytes)
 	d.optional("supportsBashExcludeFromContext", &out.SupportsBashExcludeFromContext)
+	d.optional("supportsAgentPause", &out.SupportsAgentPause)
 	if d.err != nil {
 		return d.err
 	}
@@ -8329,6 +8353,27 @@ func (c Commands) PromoteQueuedMessage(ctx context.Context, p PromoteQueuedMessa
 // Abort sends "abort": Abort the current run.
 func (c Commands) Abort(ctx context.Context) error {
 	return c.call(ctx, "abort", nil, 0, nil)
+}
+
+// PauseAll sends "pause_all": Pause the process at agent model and tool boundaries.
+func (c Commands) PauseAll(ctx context.Context) (AgentPauseState, error) {
+	var out AgentPauseState
+	err := c.call(ctx, "pause_all", nil, 0, &out)
+	return out, err
+}
+
+// ResumeAll sends "resume_all": Release the process pause held by the RPC host.
+func (c Commands) ResumeAll(ctx context.Context) (AgentPauseState, error) {
+	var out AgentPauseState
+	err := c.call(ctx, "resume_all", nil, 0, &out)
+	return out, err
+}
+
+// GetPauseState sends "get_pause_state": Read the process pause gate.
+func (c Commands) GetPauseState(ctx context.Context) (AgentPauseState, error) {
+	var out AgentPauseState
+	err := c.call(ctx, "get_pause_state", nil, 0, &out)
+	return out, err
 }
 
 // AbortAndPromptCommand holds the parameters of "abort_and_prompt".

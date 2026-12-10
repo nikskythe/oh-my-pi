@@ -87,6 +87,39 @@
 				"clientOmit": []
 			},
 			{
+				"name": "pause_all",
+				"doc": "Pause the process at agent model and tool boundaries.",
+				"params": null,
+				"result": "AgentPauseState",
+				"nullable": false,
+				"unwrap": null,
+				"timeoutMs": null,
+				"completion": null,
+				"clientOmit": []
+			},
+			{
+				"name": "resume_all",
+				"doc": "Release the process pause held by the RPC host.",
+				"params": null,
+				"result": "AgentPauseState",
+				"nullable": false,
+				"unwrap": null,
+				"timeoutMs": null,
+				"completion": null,
+				"clientOmit": []
+			},
+			{
+				"name": "get_pause_state",
+				"doc": "Read the process pause gate.",
+				"params": null,
+				"result": "AgentPauseState",
+				"nullable": false,
+				"unwrap": null,
+				"timeoutMs": null,
+				"completion": null,
+				"clientOmit": []
+			},
+			{
 				"name": "abort_and_prompt",
 				"doc": "Abort the current run and submit a prompt; completed by its `prompt_result`.",
 				"params": "AbortAndPromptParams",
@@ -2461,6 +2494,20 @@
 			"required": [
 				"name",
 				"tasks"
+			]
+		},
+		"AgentPauseState": {
+			"type": "object",
+			"properties": {
+				"paused": {
+					"type": "boolean"
+				},
+				"pausedAt": {
+					"type": "integer"
+				}
+			},
+			"required": [
+				"paused"
 			]
 		},
 		"ContextUsage": {
@@ -4918,6 +4965,10 @@
 				"supportsBashExcludeFromContext": {
 					"type": "boolean",
 					"description": "`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands."
+				},
+				"supportsAgentPause": {
+					"type": "boolean",
+					"description": "The server accepts `pause_all`, `resume_all`, and `get_pause_state`."
 				}
 			},
 			"required": [

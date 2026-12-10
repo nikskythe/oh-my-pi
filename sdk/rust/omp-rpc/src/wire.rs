@@ -2978,6 +2978,13 @@ pub struct TodoPhase {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AgentPauseState {
+	pub paused: bool,
+	#[serde(rename = "pausedAt", default, skip_serializing_if = "Option::is_none")]
+	pub paused_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ContextUsage {
 	pub tokens: i64,
 	#[serde(rename = "contextWindow")]
@@ -4345,6 +4352,9 @@ pub struct ReadyEvent {
 	/// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	#[serde(rename = "supportsBashExcludeFromContext", default, skip_serializing_if = "Option::is_none")]
 	pub supports_bash_exclude_from_context: Option<bool>,
+	/// The server accepts `pause_all`, `resume_all`, and `get_pause_state`.
+	#[serde(rename = "supportsAgentPause", default, skip_serializing_if = "Option::is_none")]
+	pub supports_agent_pause: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -6591,6 +6601,48 @@ impl Command for AbortCommand {
 	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
 		let _ = data;
 		Ok(())
+	}
+}
+
+/// Pause the process at agent model and tool boundaries.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct PauseAllCommand {}
+
+impl Command for PauseAllCommand {
+	const NAME: &'static str = "pause_all";
+	const TIMEOUT_MS: Option<u64> = None;
+	type Output = AgentPauseState;
+
+	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
+		serde_json::from_value::<AgentPauseState>(data.unwrap_or_else(|| Value::Object(Map::new())))
+	}
+}
+
+/// Release the process pause held by the RPC host.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ResumeAllCommand {}
+
+impl Command for ResumeAllCommand {
+	const NAME: &'static str = "resume_all";
+	const TIMEOUT_MS: Option<u64> = None;
+	type Output = AgentPauseState;
+
+	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
+		serde_json::from_value::<AgentPauseState>(data.unwrap_or_else(|| Value::Object(Map::new())))
+	}
+}
+
+/// Read the process pause gate.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct GetPauseStateCommand {}
+
+impl Command for GetPauseStateCommand {
+	const NAME: &'static str = "get_pause_state";
+	const TIMEOUT_MS: Option<u64> = None;
+	type Output = AgentPauseState;
+
+	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
+		serde_json::from_value::<AgentPauseState>(data.unwrap_or_else(|| Value::Object(Map::new())))
 	}
 }
 

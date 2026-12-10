@@ -424,6 +424,11 @@ export interface TodoPhase {
 	tasks: TodoItem[];
 }
 
+export interface AgentPauseState {
+	paused: boolean;
+	pausedAt?: number;
+}
+
 export interface ContextUsage {
 	tokens: number;
 	contextWindow: number;
@@ -1189,6 +1194,8 @@ export interface ReadyEvent {
 	maxReassembledFrameBytes?: number;
 	/** `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands. */
 	supportsBashExcludeFromContext?: boolean;
+	/** The server accepts `pause_all`, `resume_all`, and `get_pause_state`. */
+	supportsAgentPause?: boolean;
 }
 
 export type PromptStatus = "completed" | "aborted" | "error";
@@ -2101,6 +2108,9 @@ export interface RpcWireCommands {
 	remove_queued_message: { params: RemoveQueuedMessageParams; result: RemoveQueuedMessageResult };
 	promote_queued_message: { params: PromoteQueuedMessageParams; result: PromoteQueuedMessageResult };
 	abort: { params: undefined; result: undefined };
+	pause_all: { params: undefined; result: AgentPauseState };
+	resume_all: { params: undefined; result: AgentPauseState };
+	get_pause_state: { params: undefined; result: AgentPauseState };
 	abort_and_prompt: { params: AbortAndPromptParams; result: undefined };
 	abort_and_restore_queue: { params: undefined; result: AbortAndRestoreQueueResult };
 	abort_and_deliver_queue: { params: undefined; result: AbortAndDeliverQueueResult };

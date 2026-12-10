@@ -580,6 +580,12 @@ class TodoPhase:
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
+class AgentPauseState:
+    paused: bool
+    paused_at: int | None = None
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
 class ContextUsage:
     tokens: int
     context_window: int
@@ -1405,6 +1411,8 @@ class ReadyEvent:
     max_reassembled_frame_bytes: int | None = None
     supports_bash_exclude_from_context: bool | None = None
     """`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands."""
+    supports_agent_pause: bool | None = None
+    """The server accepts `pause_all`, `resume_all`, and `get_pause_state`."""
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -2118,6 +2126,14 @@ def parse_todo_phase(value: object, path: str = "TodoPhase") -> TodoPhase:
     return TodoPhase(
         name=required(payload, "name", decode_str, path),
         tasks=required(payload, "tasks", array(parse_todo_item), path),
+    )
+
+
+def parse_agent_pause_state(value: object, path: str = "AgentPauseState") -> AgentPauseState:
+    payload = expect_object(value, path)
+    return AgentPauseState(
+        paused=required(payload, "paused", decode_bool, path),
+        paused_at=optional(payload, "pausedAt", decode_int, path),
     )
 
 
@@ -3004,6 +3020,7 @@ def parse_ready_event(value: object, path: str = "ReadyEvent") -> ReadyEvent:
         max_frame_bytes=optional(payload, "maxFrameBytes", decode_int, path),
         max_reassembled_frame_bytes=optional(payload, "maxReassembledFrameBytes", decode_int, path),
         supports_bash_exclude_from_context=optional(payload, "supportsBashExcludeFromContext", decode_bool, path),
+        supports_agent_pause=optional(payload, "supportsAgentPause", decode_bool, path),
     )
 
 
@@ -3687,6 +3704,21 @@ class WireClient:
         """Abort the current run."""
         params: dict[str, object] = {}
         self._command("abort", params)
+
+    def pause_all(self) -> AgentPauseState:
+        """Pause the process at agent model and tool boundaries."""
+        params: dict[str, object] = {}
+        return parse_agent_pause_state(self._command("pause_all", params), "pause_all")
+
+    def resume_all(self) -> AgentPauseState:
+        """Release the process pause held by the RPC host."""
+        params: dict[str, object] = {}
+        return parse_agent_pause_state(self._command("resume_all", params), "resume_all")
+
+    def get_pause_state(self) -> AgentPauseState:
+        """Read the process pause gate."""
+        params: dict[str, object] = {}
+        return parse_agent_pause_state(self._command("get_pause_state", params), "get_pause_state")
 
     def abort_and_restore_queue(self) -> AbortAndRestoreQueueResult:
         """Withdraw queued user input, then abort the current run; returns the withdrawn input."""
@@ -4372,6 +4404,7 @@ __all__ = [
     "AdvisorYieldedEvent",
     "AgentEndEvent",
     "AgentMessage",
+    "AgentPauseState",
     "AgentSource",
     "AgentStartEvent",
     "AnthropicServerToolContent",
@@ -4588,6 +4621,7 @@ __all__ = [
     "parse_advisor_yielded_event",
     "parse_agent_end_event",
     "parse_agent_message",
+    "parse_agent_pause_state",
     "parse_agent_start_event",
     "parse_anthropic_server_tool_content",
     "parse_ask_answer",

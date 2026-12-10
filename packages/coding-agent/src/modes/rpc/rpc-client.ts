@@ -48,6 +48,7 @@ import type {
 	RpcLiveFrame,
 	RpcNavigateTreeResult,
 	RpcOpenSessionResult,
+	RpcPauseState,
 	RpcPromptResultFrame,
 	RpcRemoveQueuedMessageResult,
 	RpcResponse,
@@ -793,6 +794,20 @@ export class RpcClient {
 	 */
 	async abort(): Promise<void> {
 		await this.#send({ type: "abort" });
+	}
+
+	/** Prevent new model/tool calls in this process without aborting in-flight work. */
+	async pauseAll(): Promise<RpcPauseState> {
+		return this.#getData(await this.#send({ type: "pause_all" }));
+	}
+
+	/** Release the pause owned by this RPC process. */
+	async resumeAll(): Promise<RpcPauseState> {
+		return this.#getData(await this.#send({ type: "resume_all" }));
+	}
+
+	async getPauseState(): Promise<RpcPauseState> {
+		return this.#getData(await this.#send({ type: "get_pause_state" }));
 	}
 
 	/**

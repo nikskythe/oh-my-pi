@@ -48,6 +48,7 @@ import type {
 	RpcLivePhaseFrame,
 	RpcLiveTranscriptFrame,
 	RpcOpenSessionResult,
+	RpcPauseState,
 	RpcPromptError,
 	RpcPromptResultFrame,
 	RpcReadyFrame,
@@ -257,6 +258,7 @@ export type State = Assert<
 		queuedMessages: Outbound<RpcSessionState["queuedMessages"], Wire.QueuedMessagesState>;
 		dumpTool: Outbound<NonNullable<RpcSessionState["dumpTools"]>[number], Wire.ToolDescriptor>;
 		contextUsage: Outbound<ContextUsage, Wire.ContextUsage>;
+		agentPause: Outbound<RpcPauseState, Wire.AgentPauseState>;
 		todoPhase: Outbound<TodoPhase, Wire.TodoPhase>;
 		todoItem: Outbound<TodoItem, Wire.TodoItem>;
 		todoPhaseInbound: Inbound<Wire.TodoPhase, TodoPhase>;

@@ -270,6 +270,21 @@ correlate it via `id`. Ordering across concurrent commands is not guaranteed
 
 `set_label` sets an entry's label, or clears it when `label` is omitted; it fails for an unknown `entryId`.
 
+### Process-wide agent pause
+
+When `ready.supportsAgentPause` is `true`, use `{ id?, type: "pause_all" }`
+to engage the same process-wide gate as interactive `/pause`. In-flight model
+and tool calls may finish. The main agent, in-process subagents, and advisors
+park before their next model or tool call; their turns and queued input are
+not cancelled. This does not affect agents hosted in a different process.
+
+`{ id?, type: "resume_all" }` releases the RPC host's pause, and
+`{ id?, type: "get_pause_state" }` reads it without changing it. All three return
+`data: { paused: boolean, pausedAt?: number }`. A true `paused` means the gate
+is engaged, not that every in-flight call has finished. `pausedAt` is the epoch
+timestamp in milliseconds. These commands can overtake other RPC requests;
+the host's pause is also released if the RPC connection closes.
+
 ### Messages
 
 - `{ id?, type: "get_messages" }`

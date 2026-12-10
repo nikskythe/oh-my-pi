@@ -60,6 +60,9 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 		result: "PromoteQueuedMessageResult",
 	},
 	{ name: "abort", doc: "Abort the current run." },
+	{ name: "pause_all", doc: "Pause the process at agent model and tool boundaries.", result: "AgentPauseState" },
+	{ name: "resume_all", doc: "Release the process pause held by the RPC host.", result: "AgentPauseState" },
+	{ name: "get_pause_state", doc: "Read the process pause gate.", result: "AgentPauseState" },
 	{
 		name: "abort_and_prompt",
 		doc: "Abort the current run and submit a prompt; completed by its `prompt_result`.",

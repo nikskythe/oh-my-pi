@@ -19,6 +19,7 @@ export const frameDefs = {
 				"boolean",
 				"`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.",
 			),
+			"supportsAgentPause?": doc("boolean", "The server accepts `pause_all`, `resume_all`, and `get_pause_state`."),
 		},
 		"First frame after startup; transport fields are absent on servers without protocol v2.",
 	),

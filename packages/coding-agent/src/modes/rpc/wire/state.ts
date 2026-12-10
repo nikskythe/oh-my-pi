@@ -37,6 +37,7 @@ export const stateDefs = {
 		"notes?": "string[]",
 	},
 	TodoPhase: { name: "string", tasks: "TodoItem[]" },
+	AgentPauseState: { paused: "boolean", "pausedAt?": "number.integer" },
 	ContextUsage: { tokens: "number.integer", contextWindow: "number.integer", percent: "number" },
 	QueuedMessagesState: doc(
 		{

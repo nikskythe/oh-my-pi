@@ -13,7 +13,7 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { type AgentMessage, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
+import { type AgentMessage, agentPauseGate, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
 import type { ImageContent, Model } from "@oh-my-pi/pi-ai";
 import { OAuthError } from "@oh-my-pi/pi-ai/error";
 import { getOAuthProviders, isLoginListed } from "@oh-my-pi/pi-ai/oauth";
@@ -456,6 +456,7 @@ export function dispatchRpcControlFrame(parsed: unknown, deps: RpcInputFrameDeps
  * the serial tail.) `btw_cancel` is synchronous and must overtake a `btw` still
  * starting or a long serial command; `abort_branch_summary` likewise overtakes
  * the `navigate_tree` whose summary it stops.
+ * `resume_all` must be able to release a pause during a blocked input or session operation.
  * A Set, not a Record: `type` is untrusted input and must not hit prototype keys.
  */
 const BACKGROUND_COMMANDS: ReadonlySet<string> = new Set<RpcCommand["type"]>([
@@ -465,6 +466,9 @@ const BACKGROUND_COMMANDS: ReadonlySet<string> = new Set<RpcCommand["type"]>([
 	"live_connect",
 	"btw_cancel",
 	"abort_branch_summary",
+	"pause_all",
+	"resume_all",
+	"get_pause_state",
 ]);
 
 /**
@@ -1734,6 +1738,14 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 	// may write there.
 	process.env.PI_NOTIFICATIONS = "off";
 
+	let rpcOwnsPause = false;
+	let pauseInputClosed = false;
+	const releaseRpcPause = (): void => {
+		if (!rpcOwnsPause) return;
+		rpcOwnsPause = false;
+		agentPauseGate.resume();
+	};
+
 	const frameEncoder = new RpcFrameEncoder();
 	// Bun on Windows writes a piped process.stdout with a blocking WriteFile on the
 	// JS thread and never reports backpressure, so a client that stops reading
@@ -1744,6 +1756,8 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 	let dictationBridge: RpcDictationBridge | undefined = undefined;
 	const outputWriter = new RpcOutputWriter(stdout, failure => {
 		logger.error("RPC output delivery failed", { error: String(failure) });
+		pauseInputClosed = true;
+		releaseRpcPause();
 		dictationBridge?.dispose();
 		void session
 			.dispose()
@@ -1758,6 +1772,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			maxFrameBytes: MAX_RPC_FRAME_BYTES,
 			maxReassembledFrameBytes: MAX_RPC_REASSEMBLED_BYTES,
 			supportsBashExcludeFromContext: true,
+			supportsAgentPause: true,
 		}),
 	);
 	const encodeFrames = (frame: object) => frameEncoder.encodeFrames(frame);
@@ -2395,6 +2410,15 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 				if (command.protocolVersion !== 2)
 					return error(id, "negotiate_protocol", `Unsupported RPC protocol version: ${command.protocolVersion}`);
 				return success(id, "negotiate_protocol", { protocolVersion: 2 });
+			}
+
+			case "pause_all":
+			case "resume_all":
+			case "get_pause_state": {
+				if (pauseInputClosed) return error(id, command.type, "The RPC client disconnected.");
+				if (command.type === "pause_all" && !rpcOwnsPause) rpcOwnsPause = agentPauseGate.pause();
+				if (command.type === "resume_all") releaseRpcPause();
+				return success(id, command.type, { paused: agentPauseGate.paused, pausedAt: agentPauseGate.pausedAt });
 			}
 
 			// =================================================================
@@ -3401,6 +3425,8 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 	heldFrames = undefined;
 	for (const parsed of held) inputDispatcher.dispatch(parsed);
 	await inputRead;
+	pauseInputClosed = true;
+	releaseRpcPause();
 
 	// stdin closed — RPC client is gone. Fail pending side-channel requests
 	// first so active/queued commands can settle, then drain accepted work.

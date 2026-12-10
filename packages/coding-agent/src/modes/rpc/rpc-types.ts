@@ -59,6 +59,9 @@ export type RpcCommand =
 	| { id?: string; type: "remove_queued_message"; message: string; queue: "steering" | "followUp" }
 	| { id?: string; type: "promote_queued_message"; message: string }
 	| { id?: string; type: "abort" }
+	| { id?: string; type: "pause_all" }
+	| { id?: string; type: "resume_all" }
+	| { id?: string; type: "get_pause_state" }
 	| { id?: string; type: "abort_and_prompt"; message: string; images?: ImageContent[] }
 	| { id?: string; type: "abort_and_restore_queue" }
 	| { id?: string; type: "abort_and_deliver_queue" }
@@ -409,6 +412,11 @@ export interface RpcAbortAndRestoreQueueResult {
 	truncated?: true;
 }
 
+export interface RpcPauseState {
+	paused: boolean;
+	pausedAt?: number;
+}
+
 export interface RpcReadyFrame {
 	type: "ready";
 	protocolVersion: 1;
@@ -417,6 +425,8 @@ export interface RpcReadyFrame {
 	maxReassembledFrameBytes: number;
 	/** `bash` accepts `excludeFromContext`; older runtimes omit this capability. Require exactly `true`. */
 	supportsBashExcludeFromContext?: boolean;
+	/** True when the runtime supports the process-wide pause commands. */
+	supportsAgentPause?: boolean;
 }
 
 export interface RpcChunkFrame {
@@ -486,6 +496,9 @@ export type RpcResponse =
 	  }
 	| { id?: string; type: "response"; command: "promote_queued_message"; success: true; data: { promoted: boolean } }
 	| { id?: string; type: "response"; command: "abort"; success: true }
+	| { id?: string; type: "response"; command: "pause_all"; success: true; data: RpcPauseState }
+	| { id?: string; type: "response"; command: "resume_all"; success: true; data: RpcPauseState }
+	| { id?: string; type: "response"; command: "get_pause_state"; success: true; data: RpcPauseState }
 	| { id?: string; type: "response"; command: "abort_and_prompt"; success: true }
 	| {
 			id?: string;
