@@ -424,6 +424,13 @@ export interface TodoPhase {
 	tasks: TodoItem[];
 }
 
+export type SessionSecretOp = "list" | "add" | "remove";
+
+export interface SessionSecretRef {
+	id: string;
+	n: number;
+}
+
 export interface ContextUsage {
 	tokens: number;
 	contextWindow: number;
@@ -1189,6 +1196,8 @@ export interface ReadyEvent {
 	maxReassembledFrameBytes?: number;
 	/** `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands. */
 	supportsBashExcludeFromContext?: boolean;
+	/** The server accepts the `session_secrets` command. */
+	supportsSessionSecrets?: boolean;
 }
 
 export type PromptStatus = "completed" | "aborted" | "error";
@@ -1794,6 +1803,18 @@ export interface SetTodosResult {
 	todoPhases: TodoPhase[];
 }
 
+export interface SessionSecretsParams {
+	op: SessionSecretOp;
+	value?: string;
+	secretId?: string;
+}
+
+export interface SessionSecretsResult {
+	secrets: SessionSecretRef[];
+	added?: SessionSecretRef;
+	removed?: boolean;
+}
+
 export interface SetHostToolsParams {
 	tools: HostToolDefinition[];
 }
@@ -2117,6 +2138,7 @@ export interface RpcWireCommands {
 	get_entries: { params: GetEntriesParams; result: SessionEntries };
 	get_tree: { params: undefined; result: SessionTree };
 	set_todos: { params: SetTodosParams; result: SetTodosResult };
+	session_secrets: { params: SessionSecretsParams; result: SessionSecretsResult };
 	set_host_tools: { params: SetHostToolsParams; result: SetHostToolsResult };
 	set_host_uri_schemes: { params: SetHostUriSchemesParams; result: SetHostUriSchemesResult };
 	set_subagent_subscription: { params: SetSubagentSubscriptionParams; result: SetSubagentSubscriptionResult };

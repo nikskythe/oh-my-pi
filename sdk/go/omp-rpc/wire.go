@@ -2224,6 +2224,48 @@ func (v *TodoPhase) decodeFrom(raw map[string]json.RawMessage) error {
 	return nil
 }
 
+type SessionSecretOp string
+
+const (
+	SessionSecretOpList   SessionSecretOp = "list"
+	SessionSecretOpAdd    SessionSecretOp = "add"
+	SessionSecretOpRemove SessionSecretOp = "remove"
+)
+
+func (v *SessionSecretOp) UnmarshalJSON(data []byte) error {
+	s, err := decodeString(data, "SessionSecretOp")
+	if err != nil {
+		return err
+	}
+	switch value := SessionSecretOp(s); value {
+	case SessionSecretOpList, SessionSecretOpAdd, SessionSecretOpRemove:
+		*v = value
+		return nil
+	}
+	return unknownValue("SessionSecretOp", s)
+}
+
+type SessionSecretRef struct {
+	ID string `json:"id"`
+	N  int64  `json:"n"`
+}
+
+func (v *SessionSecretRef) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "SessionSecretRef", v.decodeFrom)
+}
+
+func (v *SessionSecretRef) decodeFrom(raw map[string]json.RawMessage) error {
+	var out SessionSecretRef
+	d := fieldDecoder{raw: raw, owner: "SessionSecretRef"}
+	d.required("id", &out.ID)
+	d.required("n", &out.N)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
 type ContextUsage struct {
 	Tokens        int64   `json:"tokens"`
 	ContextWindow int64   `json:"contextWindow"`
@@ -5077,6 +5119,8 @@ type ReadyEvent struct {
 	MaxReassembledFrameBytes  *int64  `json:"maxReassembledFrameBytes,omitempty"`
 	// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	SupportsBashExcludeFromContext *bool `json:"supportsBashExcludeFromContext,omitempty"`
+	// The server accepts the `session_secrets` command.
+	SupportsSessionSecrets *bool `json:"supportsSessionSecrets,omitempty"`
 }
 
 func (v *ReadyEvent) UnmarshalJSON(data []byte) error {
@@ -5092,6 +5136,7 @@ func (v *ReadyEvent) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("maxFrameBytes", &out.MaxFrameBytes)
 	d.optional("maxReassembledFrameBytes", &out.MaxReassembledFrameBytes)
 	d.optional("supportsBashExcludeFromContext", &out.SupportsBashExcludeFromContext)
+	d.optional("supportsSessionSecrets", &out.SupportsSessionSecrets)
 	if d.err != nil {
 		return d.err
 	}
@@ -7747,6 +7792,29 @@ func (v *SetTodosResult) decodeFrom(raw map[string]json.RawMessage) error {
 	return nil
 }
 
+type SessionSecretsResult struct {
+	Secrets []SessionSecretRef `json:"secrets"`
+	Added   *SessionSecretRef  `json:"added,omitempty"`
+	Removed *bool              `json:"removed,omitempty"`
+}
+
+func (v *SessionSecretsResult) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "SessionSecretsResult", v.decodeFrom)
+}
+
+func (v *SessionSecretsResult) decodeFrom(raw map[string]json.RawMessage) error {
+	var out SessionSecretsResult
+	d := fieldDecoder{raw: raw, owner: "SessionSecretsResult"}
+	d.required("secrets", &out.Secrets)
+	d.optional("added", &out.Added)
+	d.optional("removed", &out.Removed)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
 type SetHostToolsResult struct {
 	ToolNames []string `json:"toolNames"`
 }
@@ -8491,6 +8559,20 @@ func (c Commands) SetTodos(ctx context.Context, p SetTodosCommand) ([]TodoPhase,
 	var out SetTodosResult
 	err := c.call(ctx, "set_todos", p, 0, &out)
 	return out.TodoPhases, err
+}
+
+// SessionSecretsCommand holds the parameters of "session_secrets".
+type SessionSecretsCommand struct {
+	Op       SessionSecretOp `json:"op"`
+	Value    *string         `json:"value,omitempty"`
+	SecretID *string         `json:"secretId,omitempty"`
+}
+
+// SessionSecrets sends "session_secrets": Manage session-only secrets over trusted stdio. Responses contain references, never values.
+func (c Commands) SessionSecrets(ctx context.Context, p SessionSecretsCommand) (SessionSecretsResult, error) {
+	var out SessionSecretsResult
+	err := c.call(ctx, "session_secrets", p, 0, &out)
+	return out, err
 }
 
 // SetHostToolsCommand holds the parameters of "set_host_tools".

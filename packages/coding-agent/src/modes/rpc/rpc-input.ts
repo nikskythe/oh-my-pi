@@ -66,9 +66,9 @@ export async function readRpcInputFrames(
 		let parsed: unknown;
 		try {
 			parsed = JSON.parse(text);
-		} catch (error: unknown) {
-			const message = error instanceof Error ? error.message : String(error);
-			onParseError(`Failed to parse command: ${message}`);
+		} catch {
+			// Engine diagnostics may quote the input, including a secret.
+			onParseError("Failed to parse command: invalid JSON");
 			return;
 		}
 		onFrame(parsed);

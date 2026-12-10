@@ -28,6 +28,7 @@ import {
 	type RpcMessagesPage,
 	type RpcMessagesPageOptions,
 } from "./rpc-messages";
+import type { RpcSessionSecretsParams, RpcSessionSecretsResult } from "./rpc-session-secrets";
 import type {
 	RpcAbortAndRestoreQueueResult,
 	RpcAvailableCommandsUpdateFrame,
@@ -793,6 +794,11 @@ export class RpcClient {
 	 */
 	async abort(): Promise<void> {
 		await this.#send({ type: "abort" });
+	}
+
+	/** Manage ephemeral secrets without returning their values. */
+	async sessionSecrets(params: RpcSessionSecretsParams): Promise<RpcSessionSecretsResult> {
+		return this.#getData(await this.#send({ ...params, type: "session_secrets" }));
 	}
 
 	/**

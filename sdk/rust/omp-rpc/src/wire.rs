@@ -2977,6 +2977,33 @@ pub struct TodoPhase {
 	pub tasks: Vec<TodoItem>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SessionSecretOp {
+	#[serde(rename = "list")]
+	List,
+	#[serde(rename = "add")]
+	Add,
+	#[serde(rename = "remove")]
+	Remove,
+}
+
+impl SessionSecretOp {
+	/// Wire value.
+	pub fn as_str(self) -> &'static str {
+		match self {
+			Self::List => "list",
+			Self::Add => "add",
+			Self::Remove => "remove",
+		}
+	}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionSecretRef {
+	pub id: String,
+	pub n: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ContextUsage {
 	pub tokens: i64,
@@ -4345,6 +4372,9 @@ pub struct ReadyEvent {
 	/// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	#[serde(rename = "supportsBashExcludeFromContext", default, skip_serializing_if = "Option::is_none")]
 	pub supports_bash_exclude_from_context: Option<bool>,
+	/// The server accepts the `session_secrets` command.
+	#[serde(rename = "supportsSessionSecrets", default, skip_serializing_if = "Option::is_none")]
+	pub supports_session_secrets: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -5605,6 +5635,24 @@ pub struct SetTodosResult {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionSecretsParams {
+	pub op: SessionSecretOp,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub value: Option<String>,
+	#[serde(rename = "secretId", default, skip_serializing_if = "Option::is_none")]
+	pub secret_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionSecretsResult {
+	pub secrets: Vec<SessionSecretRef>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub added: Option<SessionSecretRef>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub removed: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SetHostToolsParams {
 	pub tools: Vec<HostToolDefinition>,
 }
@@ -6856,6 +6904,26 @@ impl Command for SetTodosCommand {
 
 	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
 		serde_json::from_value::<SetTodosResult>(data.unwrap_or_else(|| Value::Object(Map::new()))).map(|result| result.todo_phases)
+	}
+}
+
+/// Manage session-only secrets over trusted stdio. Responses contain references, never values.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionSecretsCommand {
+	pub op: SessionSecretOp,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub value: Option<String>,
+	#[serde(rename = "secretId", default, skip_serializing_if = "Option::is_none")]
+	pub secret_id: Option<String>,
+}
+
+impl Command for SessionSecretsCommand {
+	const NAME: &'static str = "session_secrets";
+	const TIMEOUT_MS: Option<u64> = None;
+	type Output = SessionSecretsResult;
+
+	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
+		serde_json::from_value::<SessionSecretsResult>(data.unwrap_or_else(|| Value::Object(Map::new())))
 	}
 }
 

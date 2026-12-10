@@ -146,6 +146,12 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 		unwrap: "todoPhases",
 	},
 	{
+		name: "session_secrets",
+		doc: "Manage session-only secrets over trusted stdio. Responses contain references, never values.",
+		params: { op: "SessionSecretOp", "value?": "string", "secretId?": "string" },
+		result: { secrets: "SessionSecretRef[]", "added?": "SessionSecretRef", "removed?": "boolean" },
+	},
+	{
 		name: "set_host_tools",
 		doc: "Replace the host-owned tools the server may call back into.",
 		params: { tools: "HostToolDefinition[]" },

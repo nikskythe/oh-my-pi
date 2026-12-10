@@ -263,6 +263,17 @@
 				"clientOmit": []
 			},
 			{
+				"name": "session_secrets",
+				"doc": "Manage session-only secrets over trusted stdio. Responses contain references, never values.",
+				"params": "SessionSecretsParams",
+				"result": "SessionSecretsResult",
+				"nullable": false,
+				"unwrap": null,
+				"timeoutMs": null,
+				"completion": null,
+				"clientOmit": []
+			},
+			{
 				"name": "set_host_tools",
 				"doc": "Replace the host-owned tools the server may call back into.",
 				"params": "SetHostToolsParams",
@@ -2461,6 +2472,29 @@
 			"required": [
 				"name",
 				"tasks"
+			]
+		},
+		"SessionSecretOp": {
+			"enum": [
+				"list",
+				"add",
+				"remove"
+			],
+			"type": "string"
+		},
+		"SessionSecretRef": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"n": {
+					"type": "integer"
+				}
+			},
+			"required": [
+				"id",
+				"n"
 			]
 		},
 		"ContextUsage": {
@@ -4918,6 +4952,10 @@
 				"supportsBashExcludeFromContext": {
 					"type": "boolean",
 					"description": "`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands."
+				},
+				"supportsSessionSecrets": {
+					"type": "boolean",
+					"description": "The server accepts the `session_secrets` command."
 				}
 			},
 			"required": [
@@ -6863,6 +6901,43 @@
 			},
 			"required": [
 				"todoPhases"
+			]
+		},
+		"SessionSecretsParams": {
+			"type": "object",
+			"properties": {
+				"op": {
+					"$ref": "#/$defs/SessionSecretOp"
+				},
+				"value": {
+					"type": "string"
+				},
+				"secretId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"op"
+			]
+		},
+		"SessionSecretsResult": {
+			"type": "object",
+			"properties": {
+				"secrets": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/SessionSecretRef"
+					}
+				},
+				"added": {
+					"$ref": "#/$defs/SessionSecretRef"
+				},
+				"removed": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"secrets"
 			]
 		},
 		"SetHostToolsParams": {

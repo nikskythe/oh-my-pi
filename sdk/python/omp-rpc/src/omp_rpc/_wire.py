@@ -129,6 +129,11 @@ _SUBAGENT_STATUS_VALUES: Final[frozenset[str]] = frozenset({"pending", "running"
 _decode_subagent_status = cast("Decoder[SubagentStatus]", literal(_SUBAGENT_STATUS_VALUES))
 
 
+SessionSecretOp: TypeAlias = Literal["list", "add", "remove"]
+_SESSION_SECRET_OP_VALUES: Final[frozenset[str]] = frozenset({"list", "add", "remove"})
+_decode_session_secret_op = cast("Decoder[SessionSecretOp]", literal(_SESSION_SECRET_OP_VALUES))
+
+
 SlowModeScope: TypeAlias = Literal["session", "global"]
 """Where `/slow` lives: persisted config shared by every session, or this session's flex tier."""
 _SLOW_MODE_SCOPE_VALUES: Final[frozenset[str]] = frozenset({"session", "global"})
@@ -577,6 +582,12 @@ class TodoItem:
 class TodoPhase:
     name: str
     tasks: tuple[TodoItem, ...]
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
+class SessionSecretRef:
+    id: str
+    n: int
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -1405,6 +1416,8 @@ class ReadyEvent:
     max_reassembled_frame_bytes: int | None = None
     supports_bash_exclude_from_context: bool | None = None
     """`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands."""
+    supports_session_secrets: bool | None = None
+    """The server accepts the `session_secrets` command."""
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -1847,6 +1860,13 @@ class ClearContextResult:
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
+class SessionSecretsResult:
+    secrets: tuple[SessionSecretRef, ...]
+    added: SessionSecretRef | None = None
+    removed: bool | None = None
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
 class LiveConnectResult:
     voice: str
     sdp_answer: str
@@ -2118,6 +2138,14 @@ def parse_todo_phase(value: object, path: str = "TodoPhase") -> TodoPhase:
     return TodoPhase(
         name=required(payload, "name", decode_str, path),
         tasks=required(payload, "tasks", array(parse_todo_item), path),
+    )
+
+
+def parse_session_secret_ref(value: object, path: str = "SessionSecretRef") -> SessionSecretRef:
+    payload = expect_object(value, path)
+    return SessionSecretRef(
+        id=required(payload, "id", decode_str, path),
+        n=required(payload, "n", decode_int, path),
     )
 
 
@@ -3004,6 +3032,7 @@ def parse_ready_event(value: object, path: str = "ReadyEvent") -> ReadyEvent:
         max_frame_bytes=optional(payload, "maxFrameBytes", decode_int, path),
         max_reassembled_frame_bytes=optional(payload, "maxReassembledFrameBytes", decode_int, path),
         supports_bash_exclude_from_context=optional(payload, "supportsBashExcludeFromContext", decode_bool, path),
+        supports_session_secrets=optional(payload, "supportsSessionSecrets", decode_bool, path),
     )
 
 
@@ -3496,6 +3525,15 @@ def parse_clear_context_result(value: object, path: str = "ClearContextResult") 
     )
 
 
+def parse_session_secrets_result(value: object, path: str = "SessionSecretsResult") -> SessionSecretsResult:
+    payload = expect_object(value, path)
+    return SessionSecretsResult(
+        secrets=required(payload, "secrets", array(parse_session_secret_ref), path),
+        added=optional(payload, "added", parse_session_secret_ref, path),
+        removed=optional(payload, "removed", decode_bool, path),
+    )
+
+
 def parse_live_connect_result(value: object, path: str = "LiveConnectResult") -> LiveConnectResult:
     payload = expect_object(value, path)
     return LiveConnectResult(
@@ -3779,6 +3817,16 @@ class WireClient:
         """Read the raw session tree."""
         params: dict[str, object] = {}
         return parse_session_tree(self._command("get_tree", params), "get_tree")
+
+    def session_secrets(self, op: SessionSecretOp, *, value: str | None = None, secret_id: str | None = None) -> SessionSecretsResult:
+        """Manage session-only secrets over trusted stdio. Responses contain references, never values."""
+        params: dict[str, object] = {}
+        params["op"] = op
+        if value is not None:
+            params["value"] = value
+        if secret_id is not None:
+            params["secretId"] = secret_id
+        return parse_session_secrets_result(self._command("session_secrets", params), "session_secrets")
 
     def set_subagent_subscription(self, level: SubagentSubscriptionLevel) -> SubagentSubscriptionLevel:
         """Select which subagent frames are forwarded."""
@@ -4523,6 +4571,9 @@ __all__ = [
     "SessionCredits",
     "SessionEntries",
     "SessionInfoUpdateEvent",
+    "SessionSecretOp",
+    "SessionSecretRef",
+    "SessionSecretsResult",
     "SessionSettledEvent",
     "SessionState",
     "SessionStats",
@@ -4716,6 +4767,8 @@ __all__ = [
     "parse_session_credits",
     "parse_session_entries",
     "parse_session_info_update_event",
+    "parse_session_secret_ref",
+    "parse_session_secrets_result",
     "parse_session_settled_event",
     "parse_session_state",
     "parse_session_stats",

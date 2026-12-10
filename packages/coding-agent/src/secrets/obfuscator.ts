@@ -620,6 +620,11 @@ export class SecretObfuscator {
 		return Array.from(this.#namedSecrets.values(), ({ value, info }) => ({ ...info, value }));
 	}
 
+	/** Enumerate metadata without copying or exposing registered secret values. */
+	*namedSecretInfo(): IterableIterator<SecretPlaceholderInfo> {
+		for (const { info } of this.#namedSecrets.values()) yield info;
+	}
+
 	hasNamedSecret(id: string): boolean {
 		return this.#namedSecrets.has(id);
 	}

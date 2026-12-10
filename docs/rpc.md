@@ -270,6 +270,21 @@ correlate it via `id`. Ordering across concurrent commands is not guaranteed
 
 `set_label` sets an entry's label, or clears it when `label` is omitted; it fails for an unknown `entryId`.
 
+### Session-only secrets
+
+When `ready.supportsSessionSecrets` is `true`, use
+`{ id?, type: "session_secrets", op: "list" | "add" | "remove" }`.
+`add` takes `value`; `remove` takes `secretId` from a previous response.
+Each response contains `data.secrets`, an array of `{ id, n }` entries.
+Adding returns the new entry as `data.added`; removing returns a boolean
+as `data.removed`. The secret value is never returned. Saved secrets are
+not listed or modified by this command.
+
+The host can use the returned ID in `@s:<id>` prompt references.
+The value is held only by the active session and is not saved in the
+vault or journal. Do not send it in an ordinary prompt or log the `add`
+request in a client. Use this command only over trusted RPC stdio.
+
 ### Messages
 
 - `{ id?, type: "get_messages" }`

@@ -37,6 +37,8 @@ export const stateDefs = {
 		"notes?": "string[]",
 	},
 	TodoPhase: { name: "string", tasks: "TodoItem[]" },
+	SessionSecretOp: "'list' | 'add' | 'remove'",
+	SessionSecretRef: { id: "string", n: "number.integer" },
 	ContextUsage: { tokens: "number.integer", contextWindow: "number.integer", percent: "number" },
 	QueuedMessagesState: doc(
 		{

@@ -110,6 +110,7 @@ import {
 	type RpcPromptTicket,
 	watchAndReportPromptResult,
 } from "./rpc-prompt-results";
+import { handleRpcSessionSecrets } from "./rpc-session-secrets";
 import { RpcSessionEventForwarder } from "./rpc-session-events";
 import { RpcSessionSettleWatcher, watchedScheduledTurnProbe } from "./rpc-session-settle";
 import {
@@ -1758,6 +1759,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			maxFrameBytes: MAX_RPC_FRAME_BYTES,
 			maxReassembledFrameBytes: MAX_RPC_REASSEMBLED_BYTES,
 			supportsBashExcludeFromContext: true,
+			supportsSessionSecrets: true,
 		}),
 	);
 	const encodeFrames = (frame: object) => frameEncoder.encodeFrames(frame);
@@ -2774,6 +2776,18 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 					return success(id, "goal", await goalController.handle(command));
 				} catch (goalError) {
 					return error(id, "goal", goalError instanceof Error ? goalError.message : String(goalError));
+				}
+			}
+
+			case "session_secrets": {
+				try {
+					return success(id, "session_secrets", await handleRpcSessionSecrets(session, command));
+				} catch (cause) {
+					return error(
+						id,
+						"session_secrets",
+						cause instanceof Error ? cause.message : "Session secret request failed.",
+					);
 				}
 			}
 
