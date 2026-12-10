@@ -2047,6 +2047,7 @@ type GoalOp string
 const (
 	GoalOpGet    GoalOp = "get"
 	GoalOpCreate GoalOp = "create"
+	GoalOpGuided GoalOp = "guided"
 	GoalOpResume GoalOp = "resume"
 	GoalOpPause  GoalOp = "pause"
 	GoalOpDrop   GoalOp = "drop"
@@ -2058,7 +2059,7 @@ func (v *GoalOp) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	switch value := GoalOp(s); value {
-	case GoalOpGet, GoalOpCreate, GoalOpResume, GoalOpPause, GoalOpDrop:
+	case GoalOpGet, GoalOpCreate, GoalOpGuided, GoalOpResume, GoalOpPause, GoalOpDrop:
 		*v = value
 		return nil
 	}
@@ -2398,8 +2399,9 @@ func (v *GoalModeStateReason) UnmarshalJSON(data []byte) error {
 
 // Outcome of every `goal` op; both fields are null when the session has no goal.
 type GoalResult struct {
-	Goal  *Goal          `json:"goal"`
-	State *GoalModeState `json:"state"`
+	Goal      *Goal          `json:"goal"`
+	State     *GoalModeState `json:"state"`
+	Interview *bool          `json:"interview,omitempty"`
 }
 
 func (v *GoalResult) UnmarshalJSON(data []byte) error {
@@ -2411,6 +2413,7 @@ func (v *GoalResult) decodeFrom(raw map[string]json.RawMessage) error {
 	d := fieldDecoder{raw: raw, owner: "GoalResult"}
 	d.nullable("goal", &out.Goal)
 	d.nullable("state", &out.State)
+	d.optional("interview", &out.Interview)
 	if d.err != nil {
 		return d.err
 	}
@@ -5077,6 +5080,8 @@ type ReadyEvent struct {
 	MaxReassembledFrameBytes  *int64  `json:"maxReassembledFrameBytes,omitempty"`
 	// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	SupportsBashExcludeFromContext *bool `json:"supportsBashExcludeFromContext,omitempty"`
+	// The server accepts `goal` with `op: "guided"`.
+	SupportsGuidedGoal *bool `json:"supportsGuidedGoal,omitempty"`
 }
 
 func (v *ReadyEvent) UnmarshalJSON(data []byte) error {
@@ -5092,6 +5097,7 @@ func (v *ReadyEvent) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("maxFrameBytes", &out.MaxFrameBytes)
 	d.optional("maxReassembledFrameBytes", &out.MaxReassembledFrameBytes)
 	d.optional("supportsBashExcludeFromContext", &out.SupportsBashExcludeFromContext)
+	d.optional("supportsGuidedGoal", &out.SupportsGuidedGoal)
 	if d.err != nil {
 		return d.err
 	}

@@ -399,7 +399,7 @@ export type MessageUpdates = "full" | "delta";
 
 export type TodoStatus = "pending" | "in_progress" | "completed" | "abandoned";
 
-export type GoalOp = "get" | "create" | "resume" | "pause" | "drop";
+export type GoalOp = "get" | "create" | "guided" | "resume" | "pause" | "drop";
 
 export type GoalStatus = "active" | "paused" | "budget-limited" | "complete" | "dropped";
 
@@ -469,6 +469,7 @@ export interface GoalModeState {
 export interface GoalResult {
 	goal: Goal | null;
 	state: GoalModeState | null;
+	interview?: boolean;
 }
 
 /** Where `/slow` lives: persisted config shared by every session, or this session's flex tier. */
@@ -1189,6 +1190,8 @@ export interface ReadyEvent {
 	maxReassembledFrameBytes?: number;
 	/** `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands. */
 	supportsBashExcludeFromContext?: boolean;
+	/** The server accepts `goal` with `op: "guided"`. */
+	supportsGuidedGoal?: boolean;
 }
 
 export type PromptStatus = "completed" | "aborted" | "error";

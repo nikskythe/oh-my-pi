@@ -104,6 +104,44 @@ describe("RPC goal command", () => {
 		return { promise: seen.promise, [Symbol.dispose]: unsubscribe };
 	}
 
+	test("guided interviews use the hidden kickoff, and closing an interview restores the tool roster", async () => {
+		const rpc = await start({ continuation: false, script: "idle" });
+		const baseline = toolsOf(await rpc.getState());
+		await untilSettled(rpc, "guided interview", async () => {
+			expect(await rpc.goal("guided", { objective: "Check API latency" })).toEqual({
+				goal: null,
+				state: null,
+				interview: true,
+			});
+		});
+		expect((await rpc.goal("get")).interview).toBe(true);
+		expect(toolsOf(await rpc.getState())).toContain("goal");
+		expect((await rpc.getEntries()).entries).toContainEqual(
+			expect.objectContaining({ type: "custom_message", customType: "guided-goal-interview", display: false }),
+		);
+		expect(await rpc.goal("drop")).toEqual({ goal: null, state: null });
+		expect(toolsOf(await rpc.getState())).toEqual(baseline);
+	});
+
+	test("a guided interview hands ownership of the goal tool to the resulting goal", async () => {
+		const rpc = await start({ continuation: false, script: "idle" });
+		const baseline = toolsOf(await rpc.getState());
+		await untilSettled(rpc, "guided interview", () => rpc.goal("guided"));
+		const result = await rpc.goal("create", { objective: "Check API latency" });
+		expect(result.goal?.status).toBe("active");
+		expect(result.interview).toBeUndefined();
+		await rpc.goal("drop");
+		expect(toolsOf(await rpc.getState())).toEqual(baseline);
+	});
+
+	test("a guided interview cannot enable tools in a restricted session", async () => {
+		const rpc = await start({ continuation: false, script: "idle", restrict: true });
+		const refusal = await rejectionOf(rpc.goal("guided"));
+		expect(refusal).toBeInstanceOf(Error);
+		expect((refusal as Error).message).toContain("--no-tools");
+		expect(toolsOf(await rpc.getState())).toEqual(["read"]);
+	});
+
 	async function continuationCount(rpc: RpcClient): Promise<number> {
 		const messages = await rpc.getMessages();
 		return messages.filter(message => message.role === "custom" && message.customType === "goal-continuation").length;

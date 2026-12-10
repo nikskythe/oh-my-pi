@@ -19,6 +19,7 @@ export const frameDefs = {
 				"boolean",
 				"`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.",
 			),
+			"supportsGuidedGoal?": doc("boolean", 'The server accepts `goal` with `op: "guided"`.'),
 		},
 		"First frame after startup; transport fields are absent on servers without protocol v2.",
 	),

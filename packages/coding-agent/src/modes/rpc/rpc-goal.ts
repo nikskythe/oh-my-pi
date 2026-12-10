@@ -10,6 +10,7 @@
  */
 import type { Goal } from "../../tools/details/goal";
 import { logger } from "@oh-my-pi/pi-utils";
+import { renderGuidedGoalInterview } from "../../goals/guided-interview";
 import { cfgGoalContinuationModes, cfgGoalEnabled } from "../../goals/settings";
 import { type GoalModeState, goalContinuationActivity, goalFromModeData } from "../../goals/state";
 import type { AgentSession, AgentSessionEvent } from "../../session/agent-session";
@@ -17,7 +18,7 @@ import type { AgentSession, AgentSessionEvent } from "../../session/agent-sessio
 /** `goal.continuationModes` value that enables automatic continuation for RPC hosts. */
 export const RPC_GOAL_CONTINUATION_MODE = "rpc";
 
-export type RpcGoalOp = "get" | "create" | "resume" | "pause" | "drop";
+export type RpcGoalOp = "get" | "create" | "guided" | "resume" | "pause" | "drop";
 
 export interface RpcGoalCommand {
 	op: RpcGoalOp;
@@ -28,6 +29,7 @@ export interface RpcGoalCommand {
 export interface RpcGoalResult {
 	goal: Goal | null;
 	state: GoalModeState | null;
+	interview?: true;
 }
 
 export type RpcGoalSession = Pick<
@@ -57,6 +59,7 @@ export class RpcGoalController {
 	readonly #session: RpcGoalSession;
 	/** Whether goal mode added `goal` to the live roster; exit strips only that tool. */
 	#goalToolAddedByMode = false;
+	#interview: symbol | undefined;
 	/** Continuation turns submitted whose run has not reached its `agent_end`. */
 	#pendingContinuationTurns = 0;
 	#previousContinuationActivity: string | undefined;
@@ -121,11 +124,15 @@ export class RpcGoalController {
 		this.#suppressContinuation = true;
 		this.#continuationScheduled = false;
 		this.#continuationGeneration++;
+		if (this.#interview) {
+			this.#interview = undefined;
+			this.#queueExit(() => this.#exit());
+		}
 	}
 
 	get #state(): RpcGoalResult {
 		const state = this.#session.getGoalModeState();
-		return { goal: state?.goal ?? null, state: state ?? null };
+		return { goal: state?.goal ?? null, state: state ?? null, ...(this.#interview ? { interview: true } : {}) };
 	}
 
 	/**
@@ -149,6 +156,10 @@ export class RpcGoalController {
 	 */
 	async beginSessionChange(): Promise<void> {
 		if (this.#sessionChanges++ === 0) {
+			if (this.#interview) {
+				this.#interview = undefined;
+				this.#queueExit(() => this.#exit());
+			}
 			// The transcript id, not `session.sessionId`: a host-pinned provider session id
 			// (`--provider-session-id`) does not change when the transcript does.
 			this.#sessionBeforeChange = this.#session.sessionManager.getSessionId();
@@ -212,6 +223,8 @@ export class RpcGoalController {
 				return this.#state;
 			case "create":
 				return await this.#create(command);
+			case "guided":
+				return await this.#startInterview(command.objective);
 			case "resume":
 				return await this.#resume();
 			case "pause":
@@ -219,6 +232,11 @@ export class RpcGoalController {
 				await this.#exit();
 				return this.#state;
 			case "drop":
+				if (this.#interview) {
+					if (this.#session.isRunActive) throw new Error("Abort the current turn before closing the interview.");
+					await this.#exit();
+					return this.#state;
+				}
 				// The runtime's `goal_updated(dropped)` queues the exit.
 				await this.#session.goalRuntime.dropGoal();
 				await this.#exitTask;
@@ -239,6 +257,45 @@ export class RpcGoalController {
 		}
 		if (this.#session.restrictToolNames) {
 			throw new Error("Goal mode is unavailable in a --no-tools session.");
+		}
+	}
+
+	async #startInterview(initial?: string): Promise<RpcGoalResult> {
+		this.#assertCanEnter();
+		const current = this.#session.getGoalModeState();
+		if (current?.enabled || current?.goal.status === "paused")
+			throw new Error("Resume or drop the existing goal first.");
+		if (this.#interview) throw new Error("A guided goal interview is already open.");
+		if (this.#session.isRunActive || this.#session.hasAdmittedSubmission || this.#session.queuedMessageCount > 0) {
+			throw new Error("Wait for the session to go idle before starting an interview.");
+		}
+		if (initial !== undefined && typeof initial !== "string") throw new Error("objective must be a string.");
+		const interview = Symbol();
+		this.#interview = interview;
+		try {
+			const tools = this.#session.getEnabledToolNames();
+			if (!tools.includes("goal")) {
+				this.#goalToolAddedByMode = true;
+				await this.#session.setActiveToolsByName([...tools, "goal"]);
+			}
+			if (this.#interview !== interview) throw new Error("The interview was cancelled.");
+			const admitted = Promise.withResolvers<boolean>();
+			const run = this.#session.promptCustomMessage(
+				{ customType: "guided-goal-interview", content: renderGuidedGoalInterview(initial), display: false },
+				{ onPromptAdmitted: () => admitted.resolve(true), throwOnDrop: true },
+			);
+			void run.catch(error => {
+				if (this.#interview === interview) {
+					this.#interview = undefined;
+					this.#queueExit(() => this.#exit());
+				}
+				reportControllerError(error);
+			});
+			if (!(await Promise.race([admitted.promise, run]))) throw new Error("Could not start the guided interview.");
+			return this.#state;
+		} catch (error) {
+			if (this.#interview === interview) await this.#exit();
+			throw error;
 		}
 	}
 
@@ -273,7 +330,8 @@ export class RpcGoalController {
 		// enabled beforehand stays enabled when the goal ends.
 		const enabledTools = this.#session.getEnabledToolNames();
 		const state = await start();
-		this.#goalToolAddedByMode = !enabledTools.includes("goal");
+		this.#goalToolAddedByMode ||= !enabledTools.includes("goal");
+		this.#interview = undefined;
 		await this.#session.setActiveToolsByName([...new Set([...enabledTools, "goal"])]);
 		this.#session.setGoalModeState(state);
 		this.#resetContinuation();
@@ -286,6 +344,7 @@ export class RpcGoalController {
 
 	/** Undo only goal mode's own tool change, preserving the live roster. Idempotent. */
 	async #exit(): Promise<void> {
+		this.#interview = undefined;
 		const ownedGoalTool = this.#goalToolAddedByMode;
 		this.#goalToolAddedByMode = false;
 		this.#resetContinuation();
@@ -379,12 +438,22 @@ export class RpcGoalController {
 			return;
 		}
 		if (event.type === "goal_updated") {
+			if (event.state) this.#interview = undefined;
 			if (event.state?.goal.status === "dropped") {
 				this.#queueExit(() => this.#exit());
 			}
 			return;
 		}
 		if (event.type !== "agent_end") return;
+		if (
+			this.#interview &&
+			event.messages.some(
+				message => message.role === "assistant" && message.content.some(block => block.type === "toolCall"),
+			)
+		) {
+			this.#interview = undefined;
+			this.#queueExit(() => this.#exit());
+		}
 		if (this.#pendingContinuationTurns > 0) {
 			this.#pendingContinuationTurns--;
 			const activity = goalContinuationActivity(event.messages);

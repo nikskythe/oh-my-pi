@@ -2813,6 +2813,8 @@ pub enum GoalOp {
 	Get,
 	#[serde(rename = "create")]
 	Create,
+	#[serde(rename = "guided")]
+	Guided,
 	#[serde(rename = "resume")]
 	Resume,
 	#[serde(rename = "pause")]
@@ -2827,6 +2829,7 @@ impl GoalOp {
 		match self {
 			Self::Get => "get",
 			Self::Create => "create",
+			Self::Guided => "guided",
 			Self::Resume => "resume",
 			Self::Pause => "pause",
 			Self::Drop => "drop",
@@ -3041,6 +3044,8 @@ pub struct GoalResult {
 	pub goal: Option<Goal>,
 	#[serde(deserialize_with = "Deserialize::deserialize")]
 	pub state: Option<GoalModeState>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub interview: Option<bool>,
 }
 
 /// Where `/slow` lives: persisted config shared by every session, or this session's flex tier.
@@ -4345,6 +4350,9 @@ pub struct ReadyEvent {
 	/// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	#[serde(rename = "supportsBashExcludeFromContext", default, skip_serializing_if = "Option::is_none")]
 	pub supports_bash_exclude_from_context: Option<bool>,
+	/// The server accepts `goal` with `op: "guided"`.
+	#[serde(rename = "supportsGuidedGoal", default, skip_serializing_if = "Option::is_none")]
+	pub supports_guided_goal: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

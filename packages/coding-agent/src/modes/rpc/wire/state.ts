@@ -20,7 +20,7 @@ export const stateDefs = {
 		"`set_event_filter` projection: `delta` replaces the accumulated snapshots with the block a start/end event touches.",
 	),
 	TodoStatus: "'pending' | 'in_progress' | 'completed' | 'abandoned'",
-	GoalOp: "'get' | 'create' | 'resume' | 'pause' | 'drop'",
+	GoalOp: "'get' | 'create' | 'guided' | 'resume' | 'pause' | 'drop'",
 	GoalStatus: "'active' | 'paused' | 'budget-limited' | 'complete' | 'dropped'",
 	SlashCommandSource: "'builtin' | 'skill' | 'extension' | 'custom' | 'mcp_prompt' | 'file'",
 	SubagentSubscriptionLevel: doc(
@@ -71,7 +71,7 @@ export const stateDefs = {
 		'Session goal mode; `mode` is `"exiting"` while a completed goal unwinds.',
 	),
 	GoalResult: doc(
-		{ goal: "Goal | null", state: "GoalModeState | null" },
+		{ goal: "Goal | null", state: "GoalModeState | null", "interview?": "boolean" },
 		"Outcome of every `goal` op; both fields are null when the session has no goal.",
 	),
 	SlowModeScope: doc(

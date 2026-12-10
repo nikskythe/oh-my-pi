@@ -637,6 +637,12 @@ including those made by the agent's `goal` tool.
   It adds the `goal` tool to the active tools.
 - `resume` resumes a paused goal (refused in plan mode). `pause` and `drop` restore
   the active tools from before the goal started.
+- When `ready.supportsGuidedGoal` is `true`, `guided` starts the interactive
+  goal interview in an idle session. It takes an optional rough `objective`;
+  the host can send answers as ordinary `prompt` commands. It does not create
+  a goal until the model uses the `goal` tool. `goal` responses include
+  `interview: true` while the interview is open. `drop` closes an idle
+  interview, and `abort` ends one whose turn is still running.
 - Failures are ordinary `success: false` responses.
 
 Goals do not continue on their own over RPC unless `goal.continuationModes`

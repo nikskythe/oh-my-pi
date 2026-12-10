@@ -1758,6 +1758,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			maxFrameBytes: MAX_RPC_FRAME_BYTES,
 			maxReassembledFrameBytes: MAX_RPC_REASSEMBLED_BYTES,
 			supportsBashExcludeFromContext: true,
+			supportsGuidedGoal: true,
 		}),
 	);
 	const encodeFrames = (frame: object) => frameEncoder.encodeFrames(frame);

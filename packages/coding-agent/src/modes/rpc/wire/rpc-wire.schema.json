@@ -2367,6 +2367,7 @@
 			"enum": [
 				"get",
 				"create",
+				"guided",
 				"resume",
 				"pause",
 				"drop"
@@ -2617,6 +2618,9 @@
 							"type": "null"
 						}
 					]
+				},
+				"interview": {
+					"type": "boolean"
 				}
 			},
 			"required": [
@@ -4918,6 +4922,10 @@
 				"supportsBashExcludeFromContext": {
 					"type": "boolean",
 					"description": "`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands."
+				},
+				"supportsGuidedGoal": {
+					"type": "boolean",
+					"description": "The server accepts `goal` with `op: \"guided\"`."
 				}
 			},
 			"required": [

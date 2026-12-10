@@ -98,8 +98,8 @@ _TODO_STATUS_VALUES: Final[frozenset[str]] = frozenset({"pending", "in_progress"
 _decode_todo_status = cast("Decoder[TodoStatus]", literal(_TODO_STATUS_VALUES))
 
 
-GoalOp: TypeAlias = Literal["get", "create", "resume", "pause", "drop"]
-_GOAL_OP_VALUES: Final[frozenset[str]] = frozenset({"get", "create", "resume", "pause", "drop"})
+GoalOp: TypeAlias = Literal["get", "create", "guided", "resume", "pause", "drop"]
+_GOAL_OP_VALUES: Final[frozenset[str]] = frozenset({"get", "create", "guided", "resume", "pause", "drop"})
 _decode_goal_op = cast("Decoder[GoalOp]", literal(_GOAL_OP_VALUES))
 
 
@@ -630,6 +630,7 @@ class GoalResult:
     """Outcome of every `goal` op; both fields are null when the session has no goal."""
     goal: Goal | None
     state: GoalModeState | None
+    interview: bool | None = None
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -1405,6 +1406,8 @@ class ReadyEvent:
     max_reassembled_frame_bytes: int | None = None
     supports_bash_exclude_from_context: bool | None = None
     """`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands."""
+    supports_guided_goal: bool | None = None
+    """The server accepts `goal` with `op: "guided"`."""
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -2178,6 +2181,7 @@ def parse_goal_result(value: object, path: str = "GoalResult") -> GoalResult:
     return GoalResult(
         goal=required(payload, "goal", nullable(parse_goal), path),
         state=required(payload, "state", nullable(parse_goal_mode_state), path),
+        interview=optional(payload, "interview", decode_bool, path),
     )
 
 
@@ -3004,6 +3008,7 @@ def parse_ready_event(value: object, path: str = "ReadyEvent") -> ReadyEvent:
         max_frame_bytes=optional(payload, "maxFrameBytes", decode_int, path),
         max_reassembled_frame_bytes=optional(payload, "maxReassembledFrameBytes", decode_int, path),
         supports_bash_exclude_from_context=optional(payload, "supportsBashExcludeFromContext", decode_bool, path),
+        supports_guided_goal=optional(payload, "supportsGuidedGoal", decode_bool, path),
     )
 
 
