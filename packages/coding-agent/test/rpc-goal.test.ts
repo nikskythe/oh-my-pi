@@ -104,6 +104,17 @@ describe("RPC goal command", () => {
 		return { promise: seen.promise, [Symbol.dispose]: unsubscribe };
 	}
 
+	test("background tan refuses empty work and in-memory sessions", async () => {
+		const rpc = await start({ continuation: false, script: "idle" });
+		expect((await rejectionOf(rpc.tan(" "))) as Error).toHaveProperty("message", "work must be a non-empty string.");
+		expect(((await rejectionOf(rpc.tan("Inspect the API"))) as Error).message).toContain("requires a persisted session");
+	});
+
+	test("background tan cannot bypass plan mode", async () => {
+		const rpc = await start({ continuation: false, script: "idle", plan: true, persist: true });
+		expect(((await rejectionOf(rpc.tan("Inspect the API"))) as Error).message).toContain("in plan mode");
+	});
+
 	async function continuationCount(rpc: RpcClient): Promise<number> {
 		const messages = await rpc.getMessages();
 		return messages.filter(message => message.role === "custom" && message.customType === "goal-continuation").length;

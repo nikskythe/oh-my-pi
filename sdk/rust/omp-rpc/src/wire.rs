@@ -4345,6 +4345,9 @@ pub struct ReadyEvent {
 	/// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	#[serde(rename = "supportsBashExcludeFromContext", default, skip_serializing_if = "Option::is_none")]
 	pub supports_bash_exclude_from_context: Option<bool>,
+	/// The server accepts the `tan` command.
+	#[serde(rename = "supportsTan", default, skip_serializing_if = "Option::is_none")]
+	pub supports_tan: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -6002,6 +6005,11 @@ pub struct BtwParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BtwResult {
 	pub record: BtwHistoryRecord,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TanParams {
+	pub work: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7773,6 +7781,23 @@ impl Command for BtwCommand {
 
 	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
 		serde_json::from_value::<BtwResult>(data.unwrap_or_else(|| Value::Object(Map::new()))).map(|result| result.record)
+	}
+}
+
+/// Dispatch work to a persisted background clone of the current session.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TanCommand {
+	pub work: String,
+}
+
+impl Command for TanCommand {
+	const NAME: &'static str = "tan";
+	const TIMEOUT_MS: Option<u64> = Some(60000);
+	type Output = ();
+
+	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
+		let _ = data;
+		Ok(())
 	}
 }
 

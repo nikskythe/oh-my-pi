@@ -137,7 +137,19 @@ async function removeCloneSession(cloneFile: string): Promise<void> {
 }
 
 export class TanCommandController {
-	constructor(private readonly ctx: InteractiveModeContext) {}
+	constructor(
+		private readonly ctx: Pick<
+			InteractiveModeContext,
+			| "session"
+			| "sessionManager"
+			| "settings"
+			| "mcpManager"
+			| "eventBus"
+			| "subagentEventBus"
+			| "showStatus"
+			| "showError"
+		>,
+	) {}
 
 	/** Dispatch `work` to a background clone of this session; resolves `false` when nothing was dispatched. */
 	async start(work: string, images?: ImageContent[]): Promise<boolean> {
@@ -238,6 +250,10 @@ export class TanCommandController {
 
 		let jobId = "";
 		try {
+			if (this.ctx.sessionManager.getSessionId() !== parentLocalSessionId) {
+				this.ctx.showError("The session changed before the background tan could start.");
+				return false;
+			}
 			const cloneManager = await SessionManager.forkFrom(parentFile, cwd, sessionDir, undefined, {
 				trigger: "tan",
 				copyArtifacts: false,
@@ -253,6 +269,11 @@ export class TanCommandController {
 				// parent's in-flight call as its own pending work (issue #11118).
 				repairInterruptedTail: true,
 			});
+			if (this.ctx.sessionManager.getSessionId() !== parentLocalSessionId) {
+				await removeCloneSession(cloneFile);
+				this.ctx.showError("The session changed before the background tan could start.");
+				return false;
+			}
 			cloneManager.appendCustomEntry(TAN_FORK_BOUNDARY_CUSTOM_TYPE, cloneManager.getSessionId());
 
 			jobId = manager.register(
@@ -502,6 +523,7 @@ export class TanCommandController {
 		// user's work mid-turn, the agent reads it as an instruction or as its own job.
 		// Mid-run it is drawn when the run ends; idle, it is appended and painted now.
 		// Its completion reaches the agent only as a record (see `buildTanResultMessages`).
+		if (this.ctx.sessionManager.getSessionId() !== parentLocalSessionId) return true;
 		await session.sendCustomMessage({
 			customType: BACKGROUND_TAN_DISPATCH_MESSAGE_TYPE,
 			content: trimmedWork,

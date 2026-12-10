@@ -1189,6 +1189,8 @@ export interface ReadyEvent {
 	maxReassembledFrameBytes?: number;
 	/** `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands. */
 	supportsBashExcludeFromContext?: boolean;
+	/** The server accepts the `tan` command. */
+	supportsTan?: boolean;
 }
 
 export type PromptStatus = "completed" | "aborted" | "error";
@@ -2080,6 +2082,10 @@ export interface BtwResult {
 	record: BtwHistoryRecord;
 }
 
+export interface TanParams {
+	work: string;
+}
+
 export interface BtwCancelParams {
 	recordId?: string;
 }
@@ -2170,6 +2176,7 @@ export interface RpcWireCommands {
 	predict_word: { params: PredictWordParams; result: PredictWordResult };
 	predict_word_feedback: { params: PredictWordFeedbackParams; result: undefined };
 	btw: { params: BtwParams; result: BtwResult };
+	tan: { params: TanParams; result: undefined };
 	btw_cancel: { params: BtwCancelParams; result: BtwCancelResult };
 	get_btw_history: { params: undefined; result: GetBtwHistoryResult };
 }

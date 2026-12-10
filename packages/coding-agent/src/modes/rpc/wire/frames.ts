@@ -19,6 +19,7 @@ export const frameDefs = {
 				"boolean",
 				"`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.",
 			),
+			"supportsTan?": doc("boolean", "The server accepts the `tan` command."),
 		},
 		"First frame after startup; transport fields are absent on servers without protocol v2.",
 	),

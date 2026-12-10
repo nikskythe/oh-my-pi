@@ -451,6 +451,12 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 		unwrap: "record",
 	},
 	{
+		name: "tan",
+		doc: "Dispatch work to a persisted background clone of the current session.",
+		params: { work: "string" },
+		timeoutMs: 60_000,
+	},
+	{
 		name: "btw_cancel",
 		doc: "Cancel the running side question (only topic `recordId` when given); false when none matches.",
 		params: { "recordId?": "string" },

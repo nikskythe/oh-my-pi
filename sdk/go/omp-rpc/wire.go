@@ -5077,6 +5077,8 @@ type ReadyEvent struct {
 	MaxReassembledFrameBytes  *int64  `json:"maxReassembledFrameBytes,omitempty"`
 	// `bash` accepts `excludeFromContext`; require exactly true before sending excluded commands.
 	SupportsBashExcludeFromContext *bool `json:"supportsBashExcludeFromContext,omitempty"`
+	// The server accepts the `tan` command.
+	SupportsTan *bool `json:"supportsTan,omitempty"`
 }
 
 func (v *ReadyEvent) UnmarshalJSON(data []byte) error {
@@ -5092,6 +5094,7 @@ func (v *ReadyEvent) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("maxFrameBytes", &out.MaxFrameBytes)
 	d.optional("maxReassembledFrameBytes", &out.MaxReassembledFrameBytes)
 	d.optional("supportsBashExcludeFromContext", &out.SupportsBashExcludeFromContext)
+	d.optional("supportsTan", &out.SupportsTan)
 	if d.err != nil {
 		return d.err
 	}
@@ -9055,6 +9058,16 @@ func (c Commands) Btw(ctx context.Context, p BtwCommand) (BtwHistoryRecord, erro
 	var out BtwResult
 	err := c.call(ctx, "btw", p, 0, &out)
 	return out.Record, err
+}
+
+// TanCommand holds the parameters of "tan".
+type TanCommand struct {
+	Work string `json:"work"`
+}
+
+// Tan sends "tan": Dispatch work to a persisted background clone of the current session.
+func (c Commands) Tan(ctx context.Context, p TanCommand) error {
+	return c.call(ctx, "tan", p, 60*time.Second, nil)
 }
 
 // BtwCancelCommand holds the parameters of "btw_cancel".

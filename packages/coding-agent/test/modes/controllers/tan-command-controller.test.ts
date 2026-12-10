@@ -270,6 +270,17 @@ describe("TanCommandController", () => {
 		expect(harness.ctx.showStatus).toHaveBeenCalledWith("Usage: /tan <work>");
 	});
 
+	it("does not start a clone for a parent session replaced during naming", async () => {
+		const naming = Promise.withResolvers<string>();
+		const harness = createContext({ generateTitle: () => naming.promise });
+		const result = new TanCommandController(harness.ctx).start("Inspect the API");
+		harness.getSessionId.mockReturnValue("another-session");
+		naming.resolve("Inspect API");
+		expect(await result).toBe(false);
+		expect(harness.fork).not.toHaveBeenCalled();
+		expect(harness.register).not.toHaveBeenCalled();
+	});
+
 	it("forks with breadcrumb suppression, registers under Main, and dispatches after receiving the job id", async () => {
 		const { harness } = await dispatch("write the release note");
 		const sessionFile = path.join(harness.parentArtifactsDir, `${harness.agentId}.jsonl`);

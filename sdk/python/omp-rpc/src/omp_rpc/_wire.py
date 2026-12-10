@@ -1405,6 +1405,8 @@ class ReadyEvent:
     max_reassembled_frame_bytes: int | None = None
     supports_bash_exclude_from_context: bool | None = None
     """`bash` accepts `excludeFromContext`; require exactly true before sending excluded commands."""
+    supports_tan: bool | None = None
+    """The server accepts the `tan` command."""
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -3004,6 +3006,7 @@ def parse_ready_event(value: object, path: str = "ReadyEvent") -> ReadyEvent:
         max_frame_bytes=optional(payload, "maxFrameBytes", decode_int, path),
         max_reassembled_frame_bytes=optional(payload, "maxReassembledFrameBytes", decode_int, path),
         supports_bash_exclude_from_context=optional(payload, "supportsBashExcludeFromContext", decode_bool, path),
+        supports_tan=optional(payload, "supportsTan", decode_bool, path),
     )
 
 
@@ -4121,6 +4124,12 @@ class WireClient:
         if inject is not None:
             params["inject"] = inject
         return required(expect_object(self._command("btw", params), "btw"), "record", parse_btw_history_record, "btw")
+
+    def tan(self, work: str) -> None:
+        """Dispatch work to a persisted background clone of the current session."""
+        params: dict[str, object] = {}
+        params["work"] = work
+        self._command("tan", params, timeout=60)
 
     def btw_cancel(self, record_id: str | None = None) -> bool:
         """Cancel the running side question (only topic `recordId` when given); false when none matches."""

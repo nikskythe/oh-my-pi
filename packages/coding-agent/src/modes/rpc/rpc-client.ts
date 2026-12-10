@@ -1215,6 +1215,11 @@ export class RpcClient {
 		return this.#getData(response);
 	}
 
+	/** Dispatch an assignment to a background clone of the current persisted session. */
+	async tan(work: string): Promise<void> {
+		this.#getData(await this.#send({ type: "tan", work }, 60_000));
+	}
+
 	/**
 	 * Ask a side question (`/btw`), or a follow-up in topic `recordId`. Resolves with the
 	 * running record; the answer streams via {@link onBtwDelta} and {@link onBtwRecord}.

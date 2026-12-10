@@ -189,6 +189,7 @@ export type RpcCommand =
 			accepted: boolean;
 	  }
 
+	| { id?: string; type: "tan"; work: string }
 	// Side questions (/btw); answers stream as `btw_delta` / `btw_record` frames
 	| { id?: string; type: "btw"; question: string; recordId?: string; inject?: boolean }
 	| { id?: string; type: "btw_cancel"; recordId?: string }
@@ -417,6 +418,7 @@ export interface RpcReadyFrame {
 	maxReassembledFrameBytes: number;
 	/** `bash` accepts `excludeFromContext`; older runtimes omit this capability. Require exactly `true`. */
 	supportsBashExcludeFromContext?: boolean;
+	supportsTan?: boolean;
 }
 
 export interface RpcChunkFrame {
@@ -714,6 +716,7 @@ export type RpcResponse =
 	| { id?: string; type: "response"; command: "predict_word_feedback"; success: true }
 
 	// Side questions (/btw)
+	| { id?: string; type: "response"; command: "tan"; success: true }
 	| { id?: string; type: "response"; command: "btw"; success: true; data: { record: RpcBtwHistoryRecord } }
 	| { id?: string; type: "response"; command: "btw_cancel"; success: true; data: { cancelled: boolean } }
 	| {

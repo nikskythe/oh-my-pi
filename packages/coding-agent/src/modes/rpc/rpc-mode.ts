@@ -99,6 +99,7 @@ import { MAX_RPC_FRAME_BYTES, MAX_RPC_REASSEMBLED_BYTES, RpcFrameEncoder } from 
 import { claimRpcInput, readRpcInputFrames } from "./rpc-input";
 import { pageRpcMessages, RPC_MESSAGES_PAGE_BUSY_ERROR, RpcMessagesPageError } from "./rpc-messages";
 import { RpcBtwController } from "./rpc-btw";
+import { TanCommandController } from "../controllers/tan-command-controller";
 import { RpcGoalController } from "./rpc-goal";
 import { DEFAULT_MODEL_PICKER_LIMIT, RpcModelPicker } from "./rpc-model-picker";
 import { RpcDictationBridge, type RpcDictationControllerFactory } from "./rpc-dictation";
@@ -1704,6 +1705,7 @@ export interface RpcModeOptions {
 	/** `--no-ui`: extensions run with `hasUI=false` and no UI frames; tool UI and host-issued login are unaffected. */
 	headless?: boolean;
 	subagentEventBus?: EventBus;
+	eventBus?: EventBus;
 	input?: ReadableStream<Uint8Array>;
 	/** Builds `live_start` sessions; defaults to the real {@link LiveSessionController}. */
 	createLiveSession?: RpcLiveSessionFactory;
@@ -1758,6 +1760,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			maxFrameBytes: MAX_RPC_FRAME_BYTES,
 			maxReassembledFrameBytes: MAX_RPC_REASSEMBLED_BYTES,
 			supportsBashExcludeFromContext: true,
+			supportsTan: true,
 		}),
 	);
 	const encodeFrames = (frame: object) => frameEncoder.encodeFrames(frame);
@@ -3296,6 +3299,30 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			// =================================================================
 			// Side questions (/btw)
 			// =================================================================
+
+			case "tan": {
+				if (typeof command.work !== "string" || !command.work.trim()) {
+					return error(id, "tan", "work must be a non-empty string.");
+				}
+				if (session.restrictToolNames || session.getPlanModeState()?.enabled) {
+					return error(id, "tan", "Background tan is unavailable with restricted tools or in plan mode.");
+				}
+				let failure: string | undefined;
+				const controller = new TanCommandController({
+					session,
+					sessionManager: session.sessionManager,
+					settings: session.settings,
+					mcpManager: options.mcpManager,
+					eventBus: options.eventBus,
+					subagentEventBus,
+					showStatus: () => {},
+					showError: message => {
+						failure = message;
+					},
+				});
+				const started = await controller.start(command.work);
+				return started ? success(id, "tan") : error(id, "tan", failure ?? "Could not dispatch background tan.");
+			}
 
 			case "btw": {
 				const record = await btw.ask(command.question, command.recordId, command.inject === true);
